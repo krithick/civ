@@ -1,4 +1,5 @@
 /** Contact, treaties, war and conquest. */
+import { RES, lust } from './supply.ts';
 import { clamp, exp, pow, sqrt } from './dmath.ts';
 import { B } from './planet.ts';
 import { GOVS, L, TX } from './data.ts';
@@ -57,7 +58,8 @@ export function declare(S: Sim, r: Rel, x: Civ, d: Civ, odds: number, forced = f
   const st = S.st, key = `war:${Math.min(x.id, d.id)}:${Math.max(x.id, d.id)}`;
   if (!forced && S.blocked(key)) { r.view += 12; return; }
   const holy = x.faith !== d.faith && x.laws[L.FAITH] === 1 && !st.faiths[x.faith].folk, hungry = x.density > 0.72;
-  r.cause = holy ? 'faith' : hungry ? 'land' : r.taken ? 'old losses' : x.ruler.traits[0] > 0.6 ? 'glory' : 'the border';
+  const want = S.cfg.supply ? lust(S, x, d) : null;
+  r.cause = want && want.v > 0.22 ? RES[want.r].name.toLowerCase() : holy ? 'faith' : hungry ? 'land' : r.taken ? 'old losses' : x.ruler.traits[0] > 0.6 ? 'glory' : 'the border';
   r.war = st.year; r.wars++; r.score = 0; r.trade = 0; r.ally = 0; r.view = Math.min(r.view, -45);
   S.log('war', x.pop + d.pop > 2e6 ? 4 : 3, [x.id, d.id], x.capital, `${x.name} goes to war with ${d.name} over ${r.cause}.`,
     [['Opinion of each other', r.view.toFixed(0)], ['Balance of force', `${pct(odds)} to ${pct(1 - odds)}`], ['Crowding at home', `${pct(x.density)} of capacity`], [`Ambition of ${x.ruler.name}`, pct(x.ruler.traits[0])]], key, { attacker: x.id });

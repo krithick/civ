@@ -76,7 +76,7 @@ export function produce(S: Sim, s: Settlement, c: Civ) {
   for (const g of [1, 2, 3, 5]) { const v = q[g] * s.price[g]; dug[g] = Q > 0 ? s.dig * A * (v * v / Q) * q[g] : 0; }
 
   // --- crafts need timber, metal and fuel
-  const power = pow(m.energy, 0.38), skill = pow(m.craft, 0.8) * power * (law[L.LABOUR] === 2 ? 1.12 : law[L.LABOUR] === 1 ? 0.96 : 0.92) * (1 + 0.02 * s.infra) * (0.85 + 0.4 * s.school) * (1 + S.give(s.id, 1));
+  const power = pow(m.energy, 0.38), skill = pow(m.craft, 0.8) * power * (c.short ? 1 - 0.12 * c.short : 1) * (law[L.LABOUR] === 2 ? 1.12 : law[L.LABOUR] === 1 ? 0.96 : 0.92) * (1 + 0.02 * s.infra) * (0.85 + 0.4 * s.school) * (1 + S.give(s.id, 1));
   const plan = s.craft * A * 1.1 * skill, nt = plan * 0.1, nm = plan * 0.05, nf = plan * 0.035 * power;
   const input = 0.4 + 0.2 * clamp(s.stock[1] / (nt + 1)) + 0.2 * clamp(s.stock[2] / (nm + 1)) + 0.2 * clamp(s.stock[3] / (nf + 1));
   const wares = plan * input;

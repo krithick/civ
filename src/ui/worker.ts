@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 /** Runs one timeline off the main thread. The page asks for a year; this answers with a view of it. */
+import type { Deal4 } from '../engine/supply.ts';
 import { Timeline, decode, replicate } from '../engine/timeline.ts';
 import type { Outcome, Seed } from '../engine/timeline.ts';
 import type { Sim } from '../engine/sim.ts';
@@ -22,7 +23,7 @@ export interface CivDetail { id: number; moods: [string, number][]; stress: { ma
 export interface TownDetail { id: number; moods: [string, number][]; land: { fert: number; wood: number; dep: number[] }; lang: string }
 /** The state of play, with this player's own means and what others would answer. */
 export interface GameView {
-  seats: Seat[]; forces: Force[]; offers: Offer[]; score: number[][]; closed: number[]; styles: number[]; might: number[]; marks: [number, string][]; replies: { p: string; n: number; why: string }[];
+  seats: Seat[]; forces: Force[]; offers: Offer[]; score: number[][]; closed: number[]; deals?: Deal4[]; styles: number[]; might: number[]; marks: [number, string][]; replies: { p: string; n: number; why: string }[];
   me: { civ: number; levy: Record<number, number>; per1000: number; ship: number; cap: number; bill: number; fear: number } | null;
   /** what the chosen civilization would say to each proposal: possible, likely, reason */
   mind: Record<Deal, { ok: boolean; why: string; open: boolean }> | null;
@@ -36,7 +37,7 @@ export interface View {
 }
 /** One moment of a governed town, with what the build tools need to judge a site. */
 export interface CityView { year: number; head: number; sub: number; city: City; town: Settlement; civ: Civ; deps: number[]; routes: number; tariff: number; prices: { buy: number; sell: number }[]; cap: number; grant: number; lanes: Lane[]; towns: { id: number; name: string }[]; faith: string; view: View | null;
-  /** Other governed towns nearby, with their buildings. Sent once a year, null in between. */ near: { id: number; rev: number; b: [t: number, x: number, y: number, k: number, site: number][]; road: number[] }[] | null; forces: Force[]; offers: Offer[]; /** soldiers the realm's armoury can arm, null where weapons play no part */ armoury: number | null; /** units waiting in reserve by kind, null where armies are all of one kind */ park: number[] | null }
+  /** Other governed towns nearby, with their buildings. Sent once a year, null in between. */ near: { id: number; rev: number; b: [t: number, x: number, y: number, k: number, site: number][]; road: number[] }[] | null; forces: Force[]; offers: Offer[]; /** soldiers the realm's armoury can arm, null where weapons play no part */ armoury: number | null; /** units waiting in reserve by kind, null where armies are all of one kind */ park: number[] | null; supply: boolean }
 export type Ask =
   | { m: 'new'; cfg: WorldConfig; cmds: Command[] } | { m: 'load'; code: string } | { m: 'adopt'; seed: Seed }
   | { m: 'go'; year: number; tick?: number; me?: number; pick: Pick; ev: number; rows: number; ms: number; mark?: boolean } | { m: 'insert'; cmds: Command[] } | { m: 'live'; on: boolean } | { m: 'command'; cmds: Command[] }
@@ -62,7 +63,7 @@ export function makeHost() {
   const play = (S: Sim, T: Timeline, me = -1, them = -1): GameView | null => {
     const g = S.st.game; if (!g) return null; const c = S.st.civs[me], o = S.st.civs[them], levy: Record<number, number> = {}; if (c?.alive) for (const t of S.townsOf(me)) levy[t.id] = levyMax(S, t); let mind: GameView['mind'] = null;
     if (c?.alive && o?.alive && c !== o && S.peek(me, them)?.met) { const r = S.rel(me, them), one = (k: Deal) => { const b = barred(S, c, o, r, k), [ok, why] = judge(S, o, c, k, k === 'tribute' ? 0.05 : 0); return { ok, why: b ?? why, open: !b }; }; mind = { trade: one('trade'), ally: one('ally'), peace: one('peace'), tribute: one('tribute'), call: { ok: false, why: '', open: false } }; }
-    const replies = S.replies.splice(0); return { seats: g.seats, forces: g.forces, offers: g.offers, score: g.score, closed: g.closed, styles: S.st.civs.map(q => (q.alive ? style(S, q) : 0)), might: S.st.civs.map(q => (q.alive ? power(S, q) : 0)), marks: [...T.marks], replies, me: c?.alive ? { civ: me, levy, per1000: menCost(c, 1000), ship: shipCost(c, 1), cap: shipCap(c), bill: g.forces.reduce((a, f) => a + (f.civ === me ? keep(c, f) : 0), 0), fear: dread(S, c)?.o.id ?? -1 } : null, mind };
+    const replies = S.replies.splice(0); return { seats: g.seats, forces: g.forces, offers: g.offers, score: g.score, closed: g.closed, deals: g.deals, styles: S.st.civs.map(q => (q.alive ? style(S, q) : 0)), might: S.st.civs.map(q => (q.alive ? power(S, q) : 0)), marks: [...T.marks], replies, me: c?.alive ? { civ: me, levy, per1000: menCost(c, 1000), ship: shipCost(c, 1), cap: shipCap(c), bill: g.forces.reduce((a, f) => a + (f.civ === me ? keep(c, f) : 0), 0), fear: dread(S, c)?.o.id ?? -1 } : null, mind };
   };
   const view = (S: Sim, T: Timeline, a: Extract<Ask, { m: 'go' }>): View => {
     const st = S.st, tn = st.towns[a.pick.town], ser = T.series, civ: View['series']['civ'] = {};
@@ -90,7 +91,7 @@ export function makeHost() {
         const S = T.sim, st = S.st, c = S.cityOf(q.town), w = st.year !== q.seen ? view(S, T, { m: 'go', year: st.year, me: q.me, pick: q.pick, ev: q.ev, rows: q.rows, ms: 0 }) : null; if (!c || !st.towns[q.town].alive) return { m: 'city', at: null };
         const s = st.towns[q.town], m = market(S, c), P = S.planet.pos, close = 9.5 * 1.1 * sqrt(12.566 / S.planet.n), far = (a: number, b: number) => sqrt((P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2);
         const near = w ? st.gov!.cities.filter(x => x.town !== q.town && st.towns[x.town].alive && far(st.towns[x.town].cell, s.cell) < close).map(x => ({ id: x.town, rev: x.rev, b: x.b.map(b => [b.t, b.x, b.y, b.k, b.c > 0 ? 1 : 0] as [number, number, number, number, number]), road: [...x.road.keys()].filter(i => x.road[i]) })) : null;
-        return { m: 'city', at: { near, forces: st.game?.forces ?? [], offers: st.game?.offers ?? [], armoury: S.cfg.arms && st.game ? st.game.seats[s.civ]?.arms ?? 0 : null, park: S.cfg.units && st.game ? st.game.seats[s.civ]?.park ?? [] : null, year: st.year, head: T.head, sub: st.gov!.sub, city: c, town: s, civ: st.civs[s.civ], deps: regionDeposits(S, s), routes: m.routes, tariff: m.tariff, prices: c.stock.map((_, g) => priceOf(S, c, g)), cap: stores(S, c), grant: grantSize(S, c), lanes: st.gov!.lanes, towns: st.gov!.cities.map(x => ({ id: x.town, name: st.towns[x.town].name })), faith: st.faiths[s.faith].name, view: w } };
+        return { m: 'city', at: { near, forces: st.game?.forces ?? [], offers: st.game?.offers ?? [], armoury: S.cfg.arms && st.game ? st.game.seats[s.civ]?.arms ?? 0 : null, park: S.cfg.units && st.game ? st.game.seats[s.civ]?.park ?? [] : null, supply: !!S.cfg.supply, year: st.year, head: T.head, sub: st.gov!.sub, city: c, town: s, civ: st.civs[s.civ], deps: regionDeposits(S, s), routes: m.routes, tariff: m.tariff, prices: c.stock.map((_, g) => priceOf(S, c, g)), cap: stores(S, c), grant: grantSize(S, c), lanes: st.gov!.lanes, towns: st.gov!.cities.map(x => ({ id: x.town, name: st.towns[x.town].name })), faith: st.faiths[s.faith].name, view: w } };
       }
       case 'fork': return { m: 'seed', seed: t!.seed(q.year, q.cmds) };
       case 'planet': return { m: 'planet', planet: buildPlanet(q.cfg) };

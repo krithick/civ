@@ -41,11 +41,11 @@ export function worth(u: number[] | undefined): number { let w = 0; if (u) for (
 export function seaWorth(u: number[] | undefined): number { let w = 0; if (u) for (let k = 0; k < KINDS; k++) w += u[k] * UNITS[k].sea; return w; }
 export function room(f: Force): number { let w = f.men; if (f.u) for (let k = 0; k < KINDS; k++) w += f.u[k] * UNITS[k].load; return w; }
 /** Fighting strength on land against one particular enemy: it depends on what stands on the other side. */
-export function against(f: Force, foot: number, e: Force): number {
+export function against(f: Force, foot: number, e: Force, run = 1): number {
   if (!f.u && !e.u) return foot; const all = e.men + worth(e.u), part = [all > 0 ? e.men / all : 1, ...UNITS.map((q, k) => (all > 0 && e.u ? (e.u[k] * q.worth) / all : 0))], how = (row: number) => { let m = 0; for (let j = 0; j <= KINDS; j++) m += part[j] * VERSUS[row][j]; return m; };
-  let s = foot * how(0); if (f.u) for (let k = 0; k < KINDS; k++) if (f.u[k] > 0) s += f.u[k] * UNITS[k].worth * how(k + 1); return s;
+  let s = foot * how(0); if (f.u) for (let k = 0; k < KINDS; k++) if (f.u[k] > 0) s += f.u[k] * UNITS[k].worth * how(k + 1) * (run < 1 && (k === U.tanks || k === U.planes) ? run : 1); return s;
 }
-export function siegeWorth(u: number[] | undefined): number { let w = 0; if (u) for (let k = 0; k < KINDS; k++) w += u[k] * (UNITS[k].worth || 200) * UNITS[k].siege; return w; }
+export function siegeWorth(u: number[] | undefined, run = 1): number { let w = 0; if (u) for (let k = 0; k < KINDS; k++) w += u[k] * (UNITS[k].worth || 200) * UNITS[k].siege * (run < 1 && (k === U.tanks || k === U.planes || k === U.warships) ? run : 1); return w; }
 /** An army can keep machines and riders worth this much for each of its soldiers. Beyond that nobody is left to guard and supply them. */
 export const SUPPORT = 1.2;
 /** Worth of what this force could still take along. */
@@ -59,8 +59,8 @@ export function join(a: Force, b: Force) { if (b.u) { a.u ??= none(); for (let k
 export function move(from: number[], to: number[], k: number, n: number): number { const x = clamp(n, 0, from[k]); from[k] -= x; to[k] += x; return x; }
 
 /** What a realm's ordinary workshops turn out, given whom it is fighting. Shares add up to one. */
-export function mix(c: Civ, coast: boolean, foe: number[]): number[] {
-  const seen = worth(foe) || 1, air = (foe[U.planes] * UNITS[U.planes].worth) / seen, steel = (foe[U.tanks] * UNITS[U.tanks].worth) / seen, bow = (foe[U.archers] + foe[U.guns] * UNITS[U.guns].worth) / seen, s = UNITS.map((q, k) => (!builds(c, k) || (k === U.warships && !coast) ? 0 : q.base * (k === U.flak ? 1 + 3 * air : k === U.planes ? 1 + 1.5 * steel : k === U.cavalry ? 1 + bow : 1))), all = s.reduce((a, b) => a + b, 0) || 1; return s.map(x => x / all);
+export function mix(c: Civ, coast: boolean, foe: number[], can?: number[]): number[] {
+  const seen = worth(foe) || 1, air = (foe[U.planes] * UNITS[U.planes].worth) / seen, steel = (foe[U.tanks] * UNITS[U.tanks].worth) / seen, bow = (foe[U.archers] + foe[U.guns] * UNITS[U.guns].worth) / seen, s = UNITS.map((q, k) => (!builds(c, k) || (k === U.warships && !coast) ? 0 : q.base * (k === U.flak ? 1 + 3 * air : k === U.planes ? 1 + 1.5 * steel : k === U.cavalry ? 1 + bow : 1) * (can ? can[k] : 1))), all = s.reduce((a, b) => a + b, 0) || 1; return s.map(x => x / all);
 }
 /** A list in words, largest worth first: 800 tanks, 490 planes. */
 export const roll = (u: number[] | undefined, big: (n: number) => string): string[] => (u ?? []).map((n, k) => ({ n: Math.round(n), k })).filter(x => x.n > 0).sort((a, b) => b.n * (UNITS[b.k].worth || 900) - a.n * (UNITS[a.k].worth || 900)).map(x => `${big(x.n)} ${UNITS[x.k].many}`);

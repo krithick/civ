@@ -31,6 +31,8 @@ export interface WorldConfig extends PlanetConfig {
   arms?: true;
   /** Armies are made of kinds: archers and cavalry, tanks and planes. Absent on older worlds. */
   units?: true;
+  /** Horses, iron, coal and oil must be owned, bought or taken. Absent on older worlds. */
+  supply?: true;
   /** A world with rulers: every civilization is led by a person or an AI. */
   play?: { /** year the thrones open */ start: number };
 }
@@ -68,7 +70,7 @@ export interface Civ {
   pop: number; gdp: number; urban: number; cells: number; army: number; towns: number; happy: number; school: number; gini: number; density: number; wage: number;
   houses: Record<string, number>; counts: number[]; golden: number; peak: number;
   /** Among today's countries each ship stands for a convoy this many times as large. */
-  fleet?: number;
+  fleet?: number; /** how much industry lacks iron, coal and oil, 0 to 1 */ short?: number;
 }
 
 export interface Faith { id: number; name: string; born: number; civ: number; parent: number; founder: string; cult: number[]; zeal: number; souls: number; folk: boolean }

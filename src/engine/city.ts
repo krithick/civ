@@ -18,7 +18,7 @@ export interface City {
   town: number; born: number; coin: number; stock: number[]; tax: number; b: Bld[]; road: Uint8Array; next: number; rev: number;
   /** per good: 0 leave, 1 buy up to the level, 2 sell above it */
   trade: [number, number][]; glut: number[]; goal: number; earned: number; auto: number; grow: number; grant: number; undo: { b: number[]; r: number[]; pay: Record<string, number> }[];
-  made: number[]; used: number[]; fill: number[]; serve: number[]; have: number[]; want: number[]; pop: number[]; power: [number, number]; mood: number; books: Record<string, number>; hist: number[][]; give: number[]; lost: number; /** weapons made so far this year, and soldiers armed by last year's */ arms?: number; forged?: number; /** armies built this year by kind, in soldiers' worth, and last year's in numbers */ mk?: number[]; built?: number[]; /** tick of the last raid from the air, negative when it was missiles */ hit?: number;
+  made: number[]; used: number[]; fill: number[]; serve: number[]; have: number[]; want: number[]; pop: number[]; power: [number, number]; mood: number; books: Record<string, number>; hist: number[][]; give: number[]; lost: number; /** weapons made so far this year, and soldiers armed by last year's */ arms?: number; forged?: number; /** armies built this year by kind, in soldiers' worth, and last year's in numbers */ mk?: number[]; built?: number[]; /** ore, coal and oil brought up this year, for the realm's store */ dug?: number[]; /** tick of the last raid from the air, negative when it was missiles */ hit?: number;
 }
 export interface Lane { a: number; b: number; g: number; n: number }
 export interface Gov { sub: number; done: number; cities: City[]; lanes: Lane[] }
@@ -204,7 +204,7 @@ export function tick(S: Sim, c: City, rehearsal = false, k0 = 0) {
     if (ins.length || outs.length) {
       e *= L.haul[q]; e *= pace(S, c, T);
       for (const g of ins) { const f = c.stock[GI[g]] / (T.use[g] * Math.max(0.05, e)); if (f < 1) { e *= f; if (f < 0.8) s = ST.INPUT; } } for (const g of outs) { const room = cap - c.stock[GI[g]]; if (room < T.make[g] * e) { e = Math.min(e, Math.max(0, room / T.make[g])); if (e < 0.5) s = ST.FULL; } }
-      for (const g of ins) { const i = GI[g], x = T.use[g] * e; c.stock[i] -= x; used[i] += x; } for (const g of outs) { const i = GI[g], x = T.make[g] * e; c.stock[i] += x; made[i] += x; } if (T.arms && !rehearsal) { if (T.unit === undefined) c.arms = (c.arms ?? 0) + T.arms * e; else (c.mk ??= none())[T.unit] += T.arms * e; }
+      for (const g of ins) { const i = GI[g], x = T.use[g] * e; c.stock[i] -= x; used[i] += x; } for (const g of outs) { const i = GI[g], x = T.make[g] * e; c.stock[i] += x; made[i] += x; if (S.cfg.supply && !rehearsal && T.site === 'vein') { const r = g === 'ore' ? 1 : g === 'coal' ? 2 : g === 'oil' ? 3 : 0; if (r) (c.dug ??= [0, 0, 0, 0])[r] += e; } } if (T.arms && !rehearsal) { if (T.unit === undefined) c.arms = (c.arms ?? 0) + T.arms * e; else (c.mk ??= none())[T.unit] += T.arms * e; }
     }
     if (T.service) seats[SI[T.service]] += T.cap! * Math.min(1, e * 1.25); if (T.haul) { if (!mk.routes) { s = ST.ROUTE; e = 0; } ship += T.haul * e * (T.key === 'harbour' ? 1 + 0.12 * civ.mul.sail : 1) * sqrt(sqrt(civ.mul.trade)); }
     b.e = clamp(e, 0, 1.5); b.s = s;

@@ -18,6 +18,8 @@ export interface PlanetConfig {
   isles?: number;
   /** 'one': a single continent, every place on it reachable on foot. 'earth': the real Earth. Absent on older worlds. */
   land?: 'one' | 'earth';
+  /** see WorldConfig. It also marks worlds whose Earth has its salt and spices in the right places. */
+  supply?: true;
 }
 
 export const BIOMES = ['Deep ocean', 'Shelf sea', 'Ice', 'Tundra', 'Boreal forest', 'Temperate forest',
@@ -268,7 +270,7 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
     else if ((b === B.RAIN || b === B.SAVANNA) && r > 0.7 && r < 0.76) dep[i] = D.SPICE;
     else if ((b === B.GRASS || b === B.SCRUB) && r > 0.5 && r < 0.6 && noise(seed + 53, x * 1.5, y * 1.5, z * 1.5) > 0) dep[i] = D.HORSE;
   }
-  if (real) for (const [a, b, d] of VEINS) { const i = near(pos, n, a, b, sin, j => !!land[j] && !dep[j]); if (i >= 0) dep[i] = d; }
+  if (real) for (const [a, b, d] of VEINS) { const i = near(pos, n, a, b, sin, j => !!land[j] && !dep[j]); if (i >= 0) dep[i] = !cfg.supply && (d === D.SPICE || d === D.SALT) ? 16 - d : d; } // the first maps of Earth had salt and spices swapped, and their worlds must replay
   for (let i = 0; i < n; i++) stress[i] = clamp(stress[i]);
   return { n, size: cfg.size, pos, nbr, tri: g.tri, elev, land, temp, rain, biome, river, down, fert, wood, dep, stress, coast };
 }

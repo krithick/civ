@@ -17,7 +17,7 @@ export type Tool = { k: 'none' } | { k: 'road'; kind: number } | { k: 'homes' } 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), col = new THREE.Color(), cl = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const VEIN = ['', '#3f9f86', '#cfd6dd', '#b5623c', '#ffc54d', '#2f262c', '#241b22', '#e2553d', '', '#fff6ee'];
 /** The page has no Sim, only a view of one. This dresses the view up so the engine's own rules can judge a site. */
-export function asSim(planet: Planet, seed: number, v: CityView, w: View): Sim { const towns: unknown[] = []; for (const t of w.towns) towns[t.id] = t; towns[v.town.id] = v.town; const civs = w.civs.slice(); civs[v.civ.id] = v.civ; return { planet, cfg: { seed, ...(v.armoury === null ? {} : { arms: true }), ...(v.park ? { units: true } : {}) }, st: { towns, civs, dep: w.dep, soil: w.soil, routes: [], year: v.year }, peek: () => undefined } as unknown as Sim; }
+export function asSim(planet: Planet, seed: number, v: CityView, w: View): Sim { const towns: unknown[] = []; for (const t of w.towns) towns[t.id] = t; towns[v.town.id] = v.town; const civs = w.civs.slice(); civs[v.civ.id] = v.civ; return { planet, cfg: { seed, ...(v.armoury === null ? {} : { arms: true }), ...(v.park ? { units: true } : {}), ...(v.supply ? { supply: true } : {}) }, st: { towns, civs, dep: w.dep, soil: w.soil, routes: [], year: v.year }, peek: () => undefined } as unknown as Sim; }
 
 /** How near and far the camera goes, and how far it may stray from the town. */
 const CLOSE = 11, WIDE = 360, ROAM = 170, HAZE = '#e8cdb6';

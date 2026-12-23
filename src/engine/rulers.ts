@@ -9,6 +9,7 @@ import { barred, forcesOf, foes, friendly, game, garrison, goHome, handsOn, levy
 import type { Deal, Force, Offer } from './game.ts';
 import { gap } from './society.ts';
 import { join, room, siegeWorth, worth } from './units.ts';
+import { NR, cover, holds, lust } from './supply.ts';
 import type { Sim } from './sim.ts';
 import type { Civ, Settlement } from './state.ts';
 
@@ -40,22 +41,23 @@ export function answers(S: Sim) { const g = game(S), st = S.st, now = st.year * 
 
 // ------------------------------------------------------------------- a year on the throne
 export function reign(S: Sim, c: Civ) {
+  const pow = powers(S), sum = total(S, pow); // nothing decided below changes anyone's strength until war is declared
   const g = game(S), st = S.st, y = st.year, p = g.seats[c.id].p, minding = !!p, z = style(S, c), t = c.ruler.traits, list = others(S, c), at = list.filter(q => q.r.war), mine = power(S, c), fear = dread(S, c), say = (a: (number | string)[]) => obey(S, p, c.id, a), last = g.seats[c.id].last, turn = (y + c.id) % 3 === 0;
   /** People always get the letter. Another AI only when it might agree. */
   const worth = (o: Civ, k: Deal, n = 0) => handsOn(S, o.id) || judge(S, o, c, k, n)[0] || S.u(332, c.id, o.id) < 0.06;
   if (turn) {
-    for (const { r, o } of list) { if (r.war || r.trade || r.flow < 3 || barred(S, c, o, r, 'trade') || r.view < -15) continue; if (S.u(320, c.id, o.id) < 0.4 && worth(o, 'trade')) say(['offer', o.id, 'trade']); }
-    const friends = list.filter(q => q.r.ally).length; if (friends < 3 && (fear || z === 3)) { let b: Civ | null = null, bs = 0.2; for (const { r, o } of list) { if (r.ally || r.war || o === fear?.o || sway(S, o) > 0.4) continue; const q = r.view / 45 + trust(S, c.id, o.id) + (fear && ((S.peek(o.id, fear.o.id)?.view ?? 0) < -10 || S.peek(o.id, fear.o.id)?.war) ? 0.7 : 0) + 0.25 * S.u(321, c.id, o.id); if (q > bs) { bs = q; b = o; } } if (b && S.u(322, c.id) < 0.5 && worth(b, 'ally')) say(['offer', b.id, 'ally']); }
-    if (z === 0 && !minding) for (const { r, o } of list) if (!r.war && !r.ally && r.truce < y && r.border && mine > 2.2 * power(S, o) && S.u(323, c.id, o.id) < 0.15) { say(['offer', o.id, 'tribute', 0.05]); break; }
-    if (z === 3 && c.treasury > c.gdp * 0.12) { const w = list.filter(q => !q.r.war && q.r.view < 25 && q.r.view > -30).sort((a, b) => power(S, b.o) - power(S, a.o) || a.o.id - b.o.id)[0]; if (w && S.u(324, c.id) < 0.3) say(['gift', w.o.id, 0.3]); }
+    for (const { r, o } of list) { if (r.war || r.trade || (r.flow < 3 && !(S.cfg.supply && lust(S, c, o).v > 0.12)) || barred(S, c, o, r, 'trade') || r.view < -15) continue; if (S.u(320, c.id, o.id) < (S.cfg.supply && handsOn(S, o.id) ? 0.12 : 0.4) && worth(o, 'trade')) say(['offer', o.id, 'trade']); }
+    const friends = list.filter(q => q.r.ally).length; if (friends < 3 && (fear || z === 3)) { let b: Civ | null = null, bs = 0.2; for (const { r, o } of list) { if (r.ally || r.war || o === fear?.o || sway(S, o, pow, sum) > 0.4) continue; const q = r.view / 45 + trust(S, c.id, o.id) + (fear && ((S.peek(o.id, fear.o.id)?.view ?? 0) < -10 || S.peek(o.id, fear.o.id)?.war) ? 0.7 : 0) + 0.25 * S.u(321, c.id, o.id); if (q > bs) { bs = q; b = o; } } if (b && S.u(322, c.id) < 0.5 && worth(b, 'ally')) say(['offer', b.id, 'ally']); }
+    if (z === 0 && !minding) for (const { r, o } of list) if (!r.war && !r.ally && r.truce < y && r.border && mine > 2.2 * pow[o.id] && S.u(323, c.id, o.id) < 0.15) { say(['offer', o.id, 'tribute', 0.05]); break; }
+    if (z === 3 && c.treasury > c.gdp * 0.12) { const w = list.filter(q => !q.r.war && q.r.view < 25 && q.r.view > -30).sort((a, b) => pow[b.o.id] - pow[a.o.id] || a.o.id - b.o.id)[0]; if (w && S.u(324, c.id) < 0.3) say(['gift', w.o.id, 0.3]); }
   }
   for (const { r, o } of at) { const my = r.a === c.id ? r.score : -r.score, [ok] = judge(S, c, o, 'peace'); if (ok && S.u(325, c.id, o.id) < 0.5 && worth(o, 'peace', my < -1 ? 0.04 : 0)) say(['offer', o.id, 'peace', my < -1 ? 0.04 : 0]); }
 
   // --- choose wars worth fighting
   if (!minding && !at.length && c.weary < 0.25 && c.pop > 3e4) {
     let b: Civ | null = null, bs = 0; for (const { r, o } of list) {
-      if (r.ally || (r.truce > y && t[1] > 0.12)) continue; const foe = power(S, o) + 0.6 * others(S, o).filter(q => q.r.ally && q.o !== c).reduce((a, q) => a + power(S, q.o), 0), odds = mine / (mine + foe), reach = r.border > 0 || c.mul.sail >= 2; if (!reach || odds < 0.47) continue;
-      const s = (odds - 0.5) * 2.4 + clamp(-r.view / 70, -0.6, 1) + (c.density > 0.8 ? 0.25 : 0) + (z === 0 ? 0.45 : z === 4 && o.faith !== c.faith ? 0.35 : z === 1 ? -0.2 : z === 3 ? -0.35 : 0) + 0.35 * (t[0] - 0.5) + 0.3 * c.cult[0] + (sway(S, o) > 0.35 ? 0.35 : 0) - (r.trade ? 0.2 : 0) + 0.06 * Math.min(5, r.border) + (fear?.o === o && odds > 0.5 ? 0.3 : 0) - 0.4 * others(S, o).filter(q => q.r.war).length - (y - o.born < 25 && o.parent !== c.id ? 0.7 : 0) - (o.tech[TX.fission] && c.tech[TX.fission] ? 3 : 0) + 0.3 * S.u(326, c.id, o.id); if (s > bs) { bs = s; b = o; }
+      if (r.ally || (r.truce > y && t[1] > 0.12)) continue; if (!(r.border > 0 || c.mul.sail >= 2) || mine / (mine + pow[o.id]) < 0.47) continue; const ties = others(S, o), foe = pow[o.id] + 0.6 * ties.filter(q => q.r.ally && q.o !== c).reduce((a, q) => a + pow[q.o.id], 0), odds = mine / (mine + foe), reach = r.border > 0 || c.mul.sail >= 2; if (!reach || odds < 0.47) continue;
+      const s = (S.cfg.supply ? Math.min(0.75, lust(S, c, o).v * 1.25) - (r.border ? 0 : 0.12 + 0.75 * S.dist(st.towns[c.capital].cell, st.towns[o.capital].cell)) : 0) + (odds - 0.5) * 2.4 + clamp(-r.view / 70, -0.6, 1) + (c.density > 0.8 ? 0.25 : 0) + (z === 0 ? 0.45 : z === 4 && o.faith !== c.faith ? 0.35 : z === 1 ? -0.2 : z === 3 ? -0.35 : 0) + 0.35 * (t[0] - 0.5) + 0.3 * c.cult[0] + (sway(S, o, pow, sum) > 0.35 ? 0.35 : 0) - (r.trade ? 0.2 : 0) + 0.06 * Math.min(5, r.border) + (fear?.o === o && odds > 0.5 ? 0.3 : 0) - 0.4 * ties.filter(q => q.r.war).length - (y - o.born < 25 && o.parent !== c.id ? 0.7 : 0) - (o.tech[TX.fission] && c.tech[TX.fission] ? 3 : 0) + 0.3 * S.u(326, c.id, o.id); if (s > bs) { bs = s; b = o; }
     }
     if (b && bs > 0.7 && S.u(327, c.id) < 0.22 * S.cfg.conflict * (bs - 0.45)) say(['war', b.id]);
   }
@@ -73,6 +75,8 @@ function arm(S: Sim, c: Civ, war: Civ[], fear: number, say: (a: (number | string
   if (c.mul.sail < 1) return; const ships = fs.reduce((a, f) => a + f.ships, 0), cap = 3 + Math.floor(c.towns / 2) + c.mul.sail * 2, sea = war.some(o => !S.peek(c.id, o.id)?.border || S.townsOf(o.id).every(t => t.coastal)), coast = S.townsOf(c.id).filter(t => t.coastal), want = Math.min(cap, (sea ? Math.ceil(aim / shipCap(c)) + 1 : 0) + (coast.length > c.towns * 0.4 ? 1 + Math.floor(coast.length / 4) : 0)); if (!war.length && ships > want * 1.5 + 1) { const f = fs.filter(q => q.ships > 0 && q.men < 1 && !q.path.length).sort((a, b) => a.ships - b.ships || a.id - b.id)[0]; if (f) say(['disband', f.id]); } if (ships < want && coast.length && c.treasury > shipCost(c, 1) * 1.6) { const t = coast.sort((a, b) => (front ? S.dist(a.cell, front.cell) - S.dist(b.cell, front.cell) : popOf(b) - popOf(a)) || a.id - b.id)[0]; say(['ships', t.id, Math.max(1, Math.min(3, want - ships, Math.floor((c.treasury * 0.6) / shipCost(c, 1))))]); }
 }
 
+/** The resource this realm lacks most, or -1. */
+function wanted(S: Sim, c: Civ): number { const b = game(S).seats[c.id].books; let r = -1, v = 0.3; if (b) for (let q = 0; q < NR; q++) { const m = 1 - cover(b[q]); if (m > v) { v = m; r = q; } } return r; }
 /** Where every force should stand. */
 function command(S: Sim, c: Civ, war: Civ[]) {
   const st = S.st, g = game(S), fs = forcesOf(S, c.id).filter(f => !f.ready), q0 = quality(S, c); if (!fs.length) return; const foe = (id: number) => war.some(o => o.id === id);
@@ -82,7 +86,7 @@ function command(S: Sim, c: Civ, war: Civ[]) {
   const threatened = new Set(danger.map(d => d.t.cell)); const idle = fs.filter(f => !f.path.length && f.goal < 0 && !threatened.has(f.cell)); if (!war.length) { for (const f of idle) { const t = st.owner[f.cell]; if (t < 0 || !friendly(S, f.civ, st.towns[t].civ)) goHome(S, f); } return; }
   const main = idle.filter(f => f.men > 0).sort((a, b) => b.men - a.men || a.id - b.id); if (!main.length) { for (const f of idle) if (f.ships > 0 && f.men < 1) prowl(S, c, f, war); return; }
   const lead = main[0]; for (const f of main.slice(1)) if (S.dist(f.cell, lead.cell) < 0.5 && f.men < lead.men && !st.towns.some(t => t.alive && t.cell === f.cell && threatened.has(t.cell))) march(S, f, lead.cell);
-  const my = (lead.men + (lead.u ? siegeWorth(lead.u) : 0)) * q0 * (0.6 + 0.4 * lead.grit), goals = S.live().filter(t => foe(t.civ)).map(t => { const o = st.civs[t.civ], D = (garrison(t) + 30) * quality(S, o) * wall(S, t), odds = my / (my + D); return { t, odds, v: odds * 2 + Math.min(1, popOf(t) / Math.max(1, c.pop * 0.2)) * 0.5 - S.dist(t.cell, lead.cell) * 3.2 - (st.civs[t.civ].capital === t.id ? -0.15 : 0) }; }).filter(q => q.odds > 0.56 - 0.1 * c.ruler.traits[0]).sort((a, b) => b.v - a.v || a.t.id - b.t.id).slice(0, 3);
+  const my = (lead.men + (lead.u ? siegeWorth(lead.u) : 0)) * q0 * (0.6 + 0.4 * lead.grit), dry = S.cfg.supply ? wanted(S, c) : -1, goals = S.live().filter(t => foe(t.civ)).map(t => { const o = st.civs[t.civ], D = (garrison(t) + 30) * quality(S, o) * wall(S, t), odds = my / (my + D); return { t, odds, v: (dry >= 0 && holds(S, t.cells, dry) ? 0.6 : 0) + odds * 2 + Math.min(1, popOf(t) / Math.max(1, c.pop * 0.2)) * 0.5 - S.dist(t.cell, lead.cell) * 3.2 - (st.civs[t.civ].capital === t.id ? -0.15 : 0) }; }).filter(q => q.odds > 0.56 - 0.1 * c.ruler.traits[0]).sort((a, b) => b.v - a.v || a.t.id - b.t.id).slice(0, 3);
   for (const q of goals) { if (!march(S, lead, q.t.cell)) return; const need = Math.ceil((S.cfg.units ? room(lead) : lead.men) / shipCap(c)), port = near(S, lead.cell, t => t.civ === c.id && t.coastal), fl = fs.find(f => f.ships >= need && !f.path.length && f.men < 1); if (port && fl) { if (lead.cell === port.cell && fl.cell === port.cell) { lead.ships += fl.ships; if (fl.u) join(lead, fl); fl.ships = 0; fl.men = 0; if (!march(S, lead, q.t.cell)) return; } else { if (lead.cell !== port.cell) march(S, lead, port.cell); if (fl.cell !== port.cell) march(S, fl, port.cell); return; } } }
   for (const f of idle) if (f.ships > 0 && f.men < 1 && !f.path.length) prowl(S, c, f, war);
 }

@@ -7,10 +7,10 @@ import { CIV_METRICS, OUTCOMES, WORLD_METRICS } from '../engine/timeline.ts';
 import { HUES, LAYERS } from './globe.ts';
 import { bar, big, esc, icon, lineChart, pct, stack, swing, yr, when } from './dom.ts';
 import type { Line } from './dom.ts';
-import { diplomacy, realm, war } from './realm.ts';
+import { diplomacy, realm, resources, war } from './realm.ts';
 
 export const SCREENS = [['world', 'World'], ['people', 'People'], ['economy', 'Economy'], ['government', 'Government'], ['technology', 'Technology'], ['environment', 'Environment'], ['history', 'History'], ['analytics', 'Analytics']] as const;
-export const RULE_SCREENS = [['world', 'World'], ['realm', 'Realm'], ['diplomacy', 'Diplomacy'], ['war', 'War'], ['government', 'Government'], ['economy', 'Economy'], ['technology', 'Technology'], ['people', 'People'], ['history', 'History'], ['analytics', 'Analytics']] as const;
+export const RULE_SCREENS = [['world', 'World'], ['realm', 'Realm'], ['diplomacy', 'Diplomacy'], ['war', 'War'], ['resources', 'Resources'], ['government', 'Government'], ['economy', 'Economy'], ['technology', 'Technology'], ['people', 'People'], ['history', 'History'], ['analytics', 'Analytics']] as const;
 export type Screen = (typeof SCREENS)[number][0] | (typeof RULE_SCREENS)[number][0];
 /** Architects may touch everything. A ruler may touch only their own realm. */
 const own = (a: App, c: Civ) => a.mode === 'sandbox' || a.me === c.id, god = (a: App) => a.mode === 'sandbox';
@@ -26,7 +26,7 @@ const gone = (c: Civ) => `<p class="hint">${esc(c.name)} ended in year ${when(c.
 const pinned = (a: App, c: Civ, f: string) => (c.pins[f] ?? 0) > a.year;
 
 export const RENDER: Record<Screen, (a: App, t: TL, w: number) => string> = {
-  realm, diplomacy, war,
+  realm, diplomacy, war, resources,
   world(a, t) {
     const v = t.view!, w = v.world, cs = v.civs.filter(c => c.alive).sort((x, y) => y.pop - x.pop), top = cs[0]?.pop ?? 1, wars = v.rels.filter(r => r.war);
     return `${cityCard(a, t)}<dl class="nums"><div><dt>People</dt><dd>${big(w.pop)}</dd></div><div><dt>Civilizations</dt><dd>${cs.length}</dd></div><div><dt>Settlements</dt><dd>${v.towns.length}</dd></div><div><dt>Warming</dt><dd>${v.warm >= 0 ? '+' : '−'}${Math.abs(v.warm).toFixed(1)}°</dd></div></dl>
