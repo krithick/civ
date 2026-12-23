@@ -28,12 +28,13 @@ export function diplomacy(S: Sim) {
     if (!a.alive || !b.alive) { S.drop(r); continue; }
     if (!r.met) continue;
     r.flow *= 0.75;
-    if (r.war) { wage(S, r, a, b); continue; }
+    if (r.war) { if (!st.game) wage(S, r, a, b); else r.view = clamp(r.view - 1.5, -100, 100); continue; }
     const ga = S.gov(a), gb = S.gov(b), alike = 1 - gap(a.cult, b.cult), faith = a.faith === b.faith && !st.faiths[a.faith].folk ? 14 : a.laws[L.FAITH] === 1 && b.laws[L.FAITH] === 1 ? -14 : 0;
     const tradeGain = 60 * clamp(r.flow / (0.02 * Math.min(a.gdp, b.gdp) + 1)), ma = might(S, a), mb = might(S, b), fear = clamp(Math.max(ma, mb) / (ma + mb + 1) - 0.6, 0, 0.4) * 40;
     const target = 34 * (alike - 0.62) + faith + 0.45 * tradeGain - 4.2 * Math.min(5, r.border) * (0.8 + 0.4 * (a.density + b.density)) - fear - 16 * Math.abs(ga.free - gb.free) * clamp(a.school + b.school) + (ga.free > 0.7 && gb.free > 0.7 ? 14 : 0) + (r.ally ? 10 : 0) - 6 * (a.cult[0] + b.cult[0]);
     r.view = clamp(r.view + (target - r.view) * 0.05 + 3 * (S.u(71, r.a, r.b) - 0.5), -100, 100);
 
+    if (st.game) { if (r.ally && r.view < -25) r.ally = 0; continue; } // rulers make their own treaties
     if (!r.trade && r.view > 6 && r.flow > 5 && a.laws[L.TRADE] && b.laws[L.TRADE] && a.tech[TX.writing] && b.tech[TX.writing] && S.u(72, r.a, r.b) < 0.05) {
       r.trade = y; S.log('pact', 1, [a.id, b.id], a.capital, `${a.name} and ${b.name} sign a trade pact.`, [['Mutual opinion', r.view.toFixed(0)], ['Yearly trade', S.num(r.flow)]], `trade:${a.id}:${b.id}`);
     } else if (r.trade && r.view < -22) r.trade = 0;
@@ -60,6 +61,7 @@ export function declare(S: Sim, r: Rel, x: Civ, d: Civ, odds: number, forced = f
   r.war = st.year; r.wars++; r.score = 0; r.trade = 0; r.ally = 0; r.view = Math.min(r.view, -45);
   S.log('war', x.pop + d.pop > 2e6 ? 4 : 3, [x.id, d.id], x.capital, `${x.name} goes to war with ${d.name} over ${r.cause}.`,
     [['Opinion of each other', r.view.toFixed(0)], ['Balance of force', `${pct(odds)} to ${pct(1 - odds)}`], ['Crowding at home', `${pct(x.density)} of capacity`], [`Ambition of ${x.ruler.name}`, pct(x.ruler.traits[0])]], key, { attacker: x.id });
+  if (st.game) return; // allies answer for themselves
   for (const o of st.civs) {
     if (!o.alive || o === x || o === d) continue; const q = S.peek(o.id, d.id), z = S.peek(o.id, x.id);
     if (q?.ally && z?.met && !z.war && !z.ally && S.u(75, o.id, d.id) < 0.6) { z.war = st.year; z.wars++; z.score = 0; z.trade = 0; z.view = -50; z.cause = `its alliance with ${d.name}`; S.log('war', 3, [o.id, x.id], o.capital, `${o.name} honours its alliance with ${d.name} and marches against ${x.name}.`, [['Alliance since', `year ${q.ally}`]], `war:${Math.min(o.id, x.id)}:${Math.max(o.id, x.id)}`); }
@@ -103,7 +105,7 @@ function union(S: Sim, r: Rel, a: Civ, b: Civ) {
   S.log('pact', small.peak > 1e6 ? 4 : 3, [big.id, small.id], seat, `${small.name} joins ${big.name} in a peaceful union after ${S.st.year - r.ally} years of alliance.`, [['Mutual opinion', r.view.toFixed(0)], ['Cultural likeness', pct(1 - gap(a.cult, b.cult))], ['Settlements joining', String(ts.length)]], `union:${a.id}:${b.id}`);
 }
 
-function capture(S: Sim, t: Settlement, from: Settlement, w: Civ, l: Civ, r: Rel) {
+export function capture(S: Sim, t: Settlement, from: Settlement, w: Civ, l: Civ, r: Rel) {
   const own = S.cityOf(t.id); if (own) smite(S, own, 'sack', 0.5 + 0.5 * S.u(85, t.id));
   const st = S.st, was = popOf(t); t.kids *= 0.95; t.adults *= 0.9; t.elders *= 0.93; t.infra *= 0.75; t.walls *= 0.4;
   t.civ = w.id; t.conquered = st.year; t.unrest = clamp(t.unrest + 0.25); w.treasury += t.gdp * 0.15; S.dirty();

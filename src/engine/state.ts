@@ -3,6 +3,7 @@ import type { PlanetConfig } from './planet.ts';
 import type { Lang } from './names.ts';
 import type { Mul } from './data.ts';
 import type { Gov } from './city.ts';
+import type { Game } from './game.ts';
 
 export interface WorldConfig extends PlanetConfig {
   name: string;
@@ -20,6 +21,10 @@ export interface WorldConfig extends PlanetConfig {
   culture?: number[];
   /** Name of the first people, optional. */
   people?: string;
+  /** Break the continents into islands, 0 - 1. Absent on older worlds. */
+  isles?: number;
+  /** A world with rulers: every civilization is led by a person or an AI. */
+  play?: { /** year the thrones open */ start: number };
 }
 
 export const DEFAULT_CONFIG: WorldConfig = {
@@ -58,7 +63,7 @@ export interface Civ {
 
 export interface Faith { id: number; name: string; born: number; civ: number; parent: number; founder: string; cult: number[]; zeal: number; souls: number; folk: boolean }
 export interface Route { id: number; a: number; b: number; cost: number; sea: boolean; path: number[]; flow: number; live: boolean }
-export interface Rel { a: number; b: number; met: number; view: number; trade: number; ally: number; war: number; truce: number; score: number; flow: number; border: number; cause: string; wars: number; taken: number }
+export interface Rel { a: number; b: number; met: number; view: number; trade: number; ally: number; war: number; truce: number; score: number; flow: number; border: number; cause: string; wars: number; taken: number; quiet?: number }
 
 export interface State {
   year: number; seed: number;
@@ -69,6 +74,8 @@ export interface State {
   co2: number; warm: number; ghg: number; ash: number; sea: number;
   /** Towns under the player's hand. Absent until the first one, so older worlds replay unchanged. */
   gov?: Gov;
+  /** Rulers, treaties on the table, armies and fleets. Absent unless the world was made for play. */
+  game?: Game;
   blocks: Record<string, number>; nextPerson: number; nextStrain: number;
   world: { pop: number; gdp: number; urban: number; wars: number; wood: number; dirt: number; soil: number; bio: number; techs: number; dead: number };
 }
@@ -98,7 +105,9 @@ export type Command = { y: number } & (
   | { t: 'block'; key: string; years: number }
   | { t: 'luck'; salt: number }
   /** An order inside a governed town, given at tick k of year y. See order() in city.ts */
-  | { t: 'city'; k: number; town: number; a: (number | string)[] }
+  | { t: 'city'; k: number; town: number; a: (number | string)[]; p?: string; n?: number }
+  /** A ruler's order, given at tick k of year y by player p, whose nth order it is. See obey() in game.ts */
+  | { t: 'rule'; k: number; civ: number; a: (number | string)[]; p: string; n: number }
   /** Found a colony of an existing civilization. */
   | { t: 'colony'; civ: number; cell: number; name?: string }
 );

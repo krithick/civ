@@ -5,6 +5,7 @@ import { CULTURE, ERAS, GOVS, L, LAWS, POWERS, TECHS, TX, MULS } from './data.ts
 import type { Sim } from './sim.ts';
 import type { Civ, Settlement } from './state.ts';
 import { popOf } from './economy.ts';
+import { handsOn } from './game.ts';
 import { houseName, personName, placeName, roman } from './names.ts';
 
 export const gap = (a: number[], b: number[]) => { let s = 0; for (let i = 0; i < 6; i++) s += (a[i] - b[i]) ** 2; return sqrt(s / 6); };
@@ -111,10 +112,10 @@ export function treasury(S: Sim, c: Civ) {
   c.revenue = c.gdp * c.tax * g.tax * reach * (1 - c.corrupt);
   let out = 0; const cost = [1, 1, 1, 1, 1];
   for (let k = 0; k < 5; k++) { const x = c.revenue * c.budget[k] * cost[k]; out += x; c.seat[k] += (x / gdp - c.seat[k]) * 0.3; }
-  if (war) out += c.revenue * 0.35;
+  if (S.st.game) out -= c.revenue * c.budget[0] * 0.6; else if (war) out += c.revenue * 0.35; // rulers pay their armies from the treasury themselves
   c.treasury += c.revenue - out - c.debt * 0.035;
   if (c.treasury < 0) { c.debt -= c.treasury; c.treasury = 0; } else if (c.debt > 0) { const p = Math.min(c.debt, c.treasury * 0.5); c.debt -= p; c.treasury -= p; }
-  c.treasury = Math.min(c.treasury, c.gdp * 1.5);
+  c.treasury = Math.min(c.treasury, c.gdp * (S.st.game ? 0.7 : 1.5));
   if (c.tech[TX.coinage]) { const x = clamp(c.debt / gdp - 0.35, 0, 1.5) * 0.12; c.coin = clamp(c.coin * (1 + x) * 0.995, 1, 1e4); } else c.debt = Math.min(c.debt, gdp * 0.3);
   // Corruption grows with reach beyond what administration can supervise.
   const size = c.towns / (5 * pow(c.mul.admin, 0.75) * g.reach);
@@ -189,7 +190,7 @@ export function politics(S: Sim, c: Civ) {
     return;
   }
   // --- reform: power has shifted and the constitution follows
-  if (best !== c.gov && sinceGov > 25 && bs - cur > 0.035 + 0.1 * c.legit && S.u(36, c.id) < 0.05 && !S.blocked(`gov:${c.id}`)) {
+  if (best !== c.gov && sinceGov > 25 && !(S.st.game && handsOn(S, c.id)) && bs - cur > 0.035 + 0.1 * c.legit && S.u(36, c.id) < 0.05 && !S.blocked(`gov:${c.id}`)) {
     const top = c.power.indexOf(Math.max(...c.power));
     S.log('reform', c.pop > 20000 ? 3 : 2, [c.id], c.capital, best > c.gov && c.gov < 2 ? `${c.name} becomes a ${GOVS[best].name.toLowerCase()} under ${r.name}.` : `${c.name} reforms itself from ${art(g.name)} into ${art(GOVS[best].name)}.`,
       [['Strongest bloc', `${POWERS[top]}, ${pct(c.power[top])} of influence`], ['Fit of the old order', cur.toFixed(2)], ['Fit of the new', bs.toFixed(2)], ['Population', S.num(c.pop)]], `gov:${c.id}`, { from: c.gov, to: best });
@@ -269,7 +270,7 @@ export function crown(S: Sim, c: Civ, fresh: boolean, quiet = false) {
 
 /** Every five years the government reconsiders its laws, taxes and budget. */
 export function policy(S: Sim, c: Civ) {
-  const y = S.st.year; if ((y + c.id) % 5) return;
+  const y = S.st.year; if (S.st.game && handsOn(S, c.id)) return; if ((y + c.id) % 5) return;
   const p = c.power, t = c.ruler.traits, war = S.atWar(c.id), ts = S.townsOf(c.id), has = (k: string | null) => !k || c.tech[TX[k]] > 0;
   const wood = ts.reduce((a, s) => a + s.cells.reduce((b, i) => b + S.st.wood[i] / Math.max(0.1, S.planet.wood[i]), 0) / s.cells.length, 0) / Math.max(1, ts.length), mix = ts.filter(s => s.faith !== c.faith).length / Math.max(1, ts.length), dirt = ts.reduce((a, s) => a + S.st.dirt[s.cell], 0) / Math.max(1, ts.length);
   const want: [number, [string, string]][] = [

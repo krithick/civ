@@ -24,6 +24,7 @@
 <button id="side-a" class="side" type="button">As it was</button><button id="side-b" class="side" type="button"></button>
 <nav id="rail" aria-label="Screens"></nav>
 <div id="goal" class="card"></div>
+<button id="mail" type="button" hidden></button>
 <ol id="ticker" aria-label="Recent events"></ol>
 <div id="zoom"><button id="spinl" type="button" aria-label="Turn left">↺</button><button id="spinr" type="button" aria-label="Turn right">↻</button><button id="zin" type="button" aria-label="Zoom in">+</button><button id="zout" type="button" aria-label="Zoom out">−</button></div>
 
@@ -46,10 +47,16 @@
   <div class="cols">
     <form id="new">
       <h3>Make a world</h3>
+      <fieldset class="modes"><legend>How do you want to play?</legend>
+        <label><input type="radio" name="mode" value="rule" checked><span><b>Rule a civilization</b>Lead one people among AI rulers who trade, ally and conquer.</span></label>
+        <label id="m-shared"><input type="radio" name="mode" value="shared"><span><b>Share a world</b>Other players take thrones beside you. AIs lead the rest.</span></label>
+        <label><input type="radio" name="mode" value="sandbox"><span><b>Watch as architect</b>Stand above it all. Change anything, branch history.</span></label></fieldset>
+      <div class="pair" id="playset"><label>Thrones open<select id="f-start" name="start"><option value="1">At the dawn of farming</option><option value="560" selected>In the bronze age</option><option value="950">In the classical age</option><option value="1450">In the middle ages</option></select></label><label id="tempo-l" hidden>One year lasts<select id="f-tempo" name="tempo"><option value="20">20 seconds</option><option value="10" selected>10 seconds</option><option value="5">5 seconds</option></select></label></div>
       <canvas id="pre" width="400" height="200" role="img" aria-label="Preview map of the new planet"></canvas>
       <div class="pair"><label>Name<input id="f-name" name="name" maxlength="40" value="New world" autocomplete="off"></label><label>Seed<span class="with"><input id="f-seed" name="seed" maxlength="40" value="42" autocomplete="off"><button id="dice" type="button">Shuffle</button></span></label></div>
       <fieldset><legend>Planet</legend>
         <div class="slide"><label for="f-ocean">Ocean</label><input id="f-ocean" name="ocean" type="range" min="45" max="88" value="68"><output></output></div>
+        <div class="slide"><label for="f-isles">Islands</label><input id="f-isles" name="isles" type="range" min="0" max="100" value="70"><output></output></div>
         <div class="slide"><label for="f-warmth">Climate</label><input id="f-warmth" name="warmth" type="range" min="-10" max="10" value="0" data-unit="deg"><output></output></div>
         <div class="slide"><label for="f-wet">Rainfall</label><input id="f-wet" name="wet" type="range" min="50" max="170" value="100"><output></output></div>
         <div class="slide"><label for="f-relief">Mountains</label><input id="f-relief" name="relief" type="range" min="30" max="220" value="100"><output></output></div>
@@ -68,6 +75,7 @@
       <h3>This world</h3>
       <div class="acts"><button id="save" type="button">Save in this browser</button><button id="copy" type="button">Copy its code</button></div>
       <p class="hint">A code holds the settings and every change you made. Replaying it gives the same history, year for year.</p>
+      <div id="shared"><h3>Shared worlds</h3><ul id="commons"></ul></div>
       <h3>Saved worlds</h3><ul id="slots"></ul>
       <h3>Open a code</h3><textarea id="code" rows="4" spellcheck="false" aria-label="World code" placeholder="CA1.…"></textarea><p id="codeerr" role="alert"></p><button id="load" type="button">Replay this world</button>
     </section>

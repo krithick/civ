@@ -12,12 +12,15 @@ import * as dip from './diplomacy.ts';
 import * as cty from './city.ts';
 import type { City } from './city.ts';
 import { TICKS } from './citydata.ts';
+import * as gm from './game.ts';
 
 export const ENGINE_VERSION = 1;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 export class Sim {
   cfg: WorldConfig; planet: Planet; st: State; out: HistoryEvent[] = [];
+  /** Refused orders, for the page to explain. Not part of the state. */
+  replies: { p: string; n: number; why: string }[] = [];
   // Derived caches, rebuilt from state whenever it changes hands. Never part of a save.
   private byCiv: Settlement[][] = []; private alive: Settlement[] = []; private relOf: Rel[][] = []; private pair: (Rel | undefined)[][] = []; private key = 0;
   private dcost: Float64Array; private dfrom: Int32Array; private mark: Int32Array; private stamp = 0; private evn = 0;
@@ -100,6 +103,7 @@ export class Sim {
       }
       if (b < 0) break; at.push(b); this.settle(b, this.cfg.founders * (0.85 + 0.3 * unit(this.cfg.seed, 89, k)), k === 0 ? this.cfg.people : undefined, k === 0 ? this.cfg.culture : undefined);
     }
+    if (this.cfg.play) { if ((this.cfg.isles ?? 0) > 0.25) for (const c of this.st.civs) { for (const k of ['pottery', 'boats']) c.tech[TX[k]] = 1; soc.retech(c); } gm.begin(this); }
     this.evn = 0; this.census();
   }
 
@@ -126,7 +130,7 @@ export class Sim {
       treasury: 0, debt: 0, revenue: 0, coin: 1, legit: 0.65, corrupt: 0.03, elite: 0.008, psi: 0.3, stab: 0.8, weary: 0, seat: [0, 0, 0, 0, 0], tech: TECHS.map(() => 0), prog: TECHS.map(() => 0), focus: -1,
       mul: {} as Record<Mul, number>, era: 0, science: 0, power: [0.2, 0.2, 0.1, 0.4, 0.1], pins: {}, pop: 0, gdp: 0, urban: 0, cells: 0, army: 0, towns: 1, happy: 55, school: 0, gini: 0.25, density: 0.1, wage: 1.4, houses: {}, counts: [], golden: 0, peak: 0,
     };
-    soc.retech(c); st.civs.push(c); this.byCiv.push([]); this.relOf.push([]); return c;
+    soc.retech(c); st.civs.push(c); if (st.game) st.game.seats[id] = gm.seat(); this.byCiv.push([]); this.relOf.push([]); return c;
   }
 
   newTown(cell: number, c: Civ, pop: number, name: string): Settlement {
@@ -150,17 +154,27 @@ export class Sim {
     const b = p.biome[i]; return k * (1 + p.elev[i] * 4 + (b === B.DESERT ? 0.9 : b === B.RAIN ? 0.7 : b === B.ICE ? 4 : b === B.TUNDRA ? 0.8 : 0) - (p.river[i] > 0 ? 0.35 : 0));
   }
   /** Cheapest-path search from a cell. `visit` returns true to stop. */
-  private search(from: number, max: number, sail: number, road: number, visit: (i: number, c: number) => boolean) {
+  private search(from: number, max: number, sail: number, road: number, visit: (i: number, c: number) => boolean, pass?: (i: number) => boolean) {
     const H = new Heap(), p = this.planet, s = ++this.stamp; this.dcost[from] = 0; this.dfrom[from] = -1; this.mark[from] = s; H.push(0, from);
     while (H.size) {
       const i = H.pop(), c = H.last; if (c > this.dcost[i]) continue; if (visit(i, c)) return;
       for (let q = 0; q < 6; q++) {
-        const j = p.nbr[i * 6 + q]; if (j < 0) continue;
+        const j = p.nbr[i * 6 + q]; if (j < 0 || (pass && !pass(j))) continue;
         const n = c + this.cost(j, sail) / (p.land[j] ? road : 1) + (p.land[i] !== p.land[j] ? 0.7 : 0); if (n > max) continue;
         if (this.mark[j] !== s || n < this.dcost[j]) { this.mark[j] = s; this.dcost[j] = n; this.dfrom[j] = i; H.push(n, j); }
       }
     }
   }
+  /** Width of a cell on the unit globe. */
+  get cell() { return (0.0425 * 32) / this.cfg.size; }
+  toll(i: number, sail: number) { return (this.cost(i, sail) * this.cfg.size) / 32; }
+  /** Way for a force: 0 over land, 1 by water between ports, 2 either. */
+  way(from: number, to: number, how: number, c: Civ): { path: number[]; cost: number } | null {
+    const p = this.planet, road = sqrt(1 + 0.25 * (c.mul.trade - 1)), sail = how ? Math.max(1, c.mul.sail) : 0; let out: { path: number[]; cost: number } | null = null;
+    this.search(from, 70, sail, road, (i, cost) => { if (i !== to) return false; const path: number[] = []; for (let j = i; j >= 0; j = this.dfrom[j]) path.push(j); out = { path: path.reverse(), cost }; return true; }, how === 1 ? i => !p.land[i] || i === to || i === from : undefined); return out;
+  }
+  /** Settlers from one town found another. */
+  plant(c: Civ, from: Settlement, cell: number, name?: string) { const m = clamp(700 / eco.popOf(from), 0, 0.25), pop = eco.popOf(from) * m, t = this.newTown(cell, c, pop, name || placeName(this.st.langs[c.lang], hash(this.cfg.seed, cell, 3))); t.faith = from.faith; t.cult = [...from.cult]; from.kids *= 1 - m; from.adults *= 1 - m; from.elders *= 1 - m; this.link(t, c, 2); this.dirty(); this.log('found', 2, [c.id], t.id, `${c.name} plants a colony at ${t.name}.`, [['Settlers', this.num(pop)], ['Sent from', from.name]]); return t; }
   /** Open routes from a settlement to its nearest neighbours. */
   link(t: Settlement, c: Civ, extra = 0) {
     const st = this.st, sail = c.mul.sail, road = sqrt(1 + 0.25 * (c.mul.trade - 1)), max = 9 + sail * 1.6 + (c.era >= 6 ? 5 : 0); let left = 4 + extra; const have = new Set(t.routes.filter(r => st.routes[r].live).map(r => (st.routes[r].a === t.id ? st.routes[r].b : st.routes[r].a)));
@@ -178,7 +192,7 @@ export class Sim {
   // --------------------------------------------------------------- the year
   step(cmds: Command[] = []) {
     const st = this.st; if (st.gov) this.closeCities(); st.year++; this.evn = 0; this.indexRels();
-    for (const c of cmds) this.apply(c);
+    for (const c of cmds) if (!st.game || c.t === 'block' || c.t === 'luck') this.apply(c); // rulers act through orders, not miracles
     eco.globalClimate(this);
     for (const s of this.alive) eco.produce(this, s, st.civs[s.civ]);
     eco.trade(this);
@@ -192,7 +206,7 @@ export class Sim {
       soc.aggregate(this, c, ts); c.weary = clamp(c.weary - (this.atWar(c.id) ? 0 : 0.045));
       soc.treasury(this, c); soc.blocs(this, c); soc.science(this, c); soc.policy(this, c); soc.politics(this, c); soc.secession(this, c); soc.works(this, c);
     }
-    this.spread(); this.migrate(); dip.diplomacy(this); this.hazards(); this.fade(); eco.ecology(this); this.census();
+    this.spread(); this.migrate(); dip.diplomacy(this); if (st.game) gm.yearly(this); this.hazards(); this.fade(); eco.ecology(this); this.census();
   }
 
   // --------------------------------------------------------------- cities
@@ -201,19 +215,19 @@ export class Sim {
   give(town: number, k: number): number { return this.st.gov ? this.cityOf(town)?.give[k] ?? 0 : 0; }
   /** Run the rest of this year's city ticks, then take the yearly step. */
   next(due: Map<number, Command[]>) {
-    const y = this.st.year, l = due.get(y)?.filter(c => c.t === 'city'); if (this.st.gov || l?.length) for (let k = this.st.gov?.sub ?? 0; k < TICKS; k++) this.cityTick(l);
-    this.step(due.get(y + 1)?.filter(c => c.t !== 'city'));
+    const y = this.st.year, l = due.get(y)?.filter(c => c.t === 'city' || c.t === 'rule'); if (this.st.gov || l?.length) for (let k = this.st.gov?.sub ?? 0; k < TICKS; k++) this.cityTick(l);
+    this.step(due.get(y + 1)?.filter(c => c.t !== 'city' && c.t !== 'rule'));
   }
   /** Carry out city orders due at the current tick that have not been carried out yet. */
   cityOrders(l: Command[] | undefined) {
-    if (!l?.length) return; const k = this.st.gov?.sub ?? 0, now = l.filter(c => c.t === 'city' && c.k === k); for (let q = this.st.gov?.done ?? 0; q < now.length; q++) { const c = now[q]; if (c.t !== 'city') continue; const t = this.st.towns[c.town]; const g = (this.st.gov ??= { sub: 0, done: 0, cities: [], lanes: [] }); g.done = q + 1; if (!t?.alive || !Array.isArray(c.a)) continue;
+    if (!l?.length) return; const k = this.st.gov?.sub ?? 0, now = l.filter(c => (c.t === 'city' || c.t === 'rule') && c.k === k); for (let q = this.st.gov?.done ?? 0; q < now.length; q++) { const c = now[q]; if (c.t === 'rule') { if (this.st.game) { this.st.gov!.done = q + 1; const why = Array.isArray(c.a) ? gm.obey(this, String(c.p), c.civ, c.a) : 'That order is not understood.'; if (why) this.replies.push({ p: c.p, n: c.n, why }); } continue; } if (c.t !== 'city') continue; const t = this.st.towns[c.town]; const g = (this.st.gov ??= { sub: 0, done: 0, cities: [], lanes: [] }); g.done = q + 1; if (!t?.alive || !Array.isArray(c.a)) continue; if (this.st.game) { const s = this.st.game.seats[t.civ]; if (!s?.p || s.p !== c.p) { this.replies.push({ p: c.p ?? '', n: c.n ?? 0, why: 'You do not rule this town.' }); continue; } s.last = this.st.year; }
       const city = this.cityOf(c.town);
-      if (c.a[0] === 'charter') { if (!city && g.cities.length < 8) { const n = cty.charter(this, t, c.a[1] !== 0); g.cities.push(n); this.log('city', 3, [t.civ], t.id, `You take charge of ${t.name}.`, [['Region', `${this.num(eco.popOf(t))} people`], ['Civilization', this.st.civs[t.civ].name]]); } }
+      if (c.a[0] === 'charter') { if (!city && g.cities.length < (this.st.game ? 24 : 8)) { const n = cty.charter(this, t, c.a[1] !== 0); g.cities.push(n); this.log('city', 3, [t.civ], t.id, `You take charge of ${t.name}.`, [['Region', `${this.num(eco.popOf(t))} people`], ['Civilization', this.st.civs[t.civ].name]]); } }
       else if (c.a[0] === 'lane') { const [, to, good, n] = c.a.map(Number); if (city && this.cityOf(to) && to !== c.town && good >= 0 && good < cty.MAKES && Number.isFinite(n)) { g.lanes = g.lanes.filter(x => !(x.a === c.town && x.b === to && x.g === good)); if (n > 0) g.lanes.push({ a: c.town, b: to, g: good, n: clamp(n, 0, 600) }); } }
       else if (city) cty.order(this, city, c.a);
     }
   }
-  cityTick(l?: Command[]) { this.cityOrders(l); const g = this.st.gov; if (!g) return; for (const c of g.cities) cty.tick(this, c); if (g.lanes.length) cty.lanes(this, g); g.sub++; g.done = 0; }
+  cityTick(l?: Command[]) { this.cityOrders(l); const g = this.st.gov; if (!g) return; for (const c of g.cities) cty.tick(this, c); if (g.lanes.length) cty.lanes(this, g); if (this.st.game) gm.tick(this); g.sub++; g.done = 0; }
   private closeCities() { const g = this.st.gov!; while (g.sub < TICKS) this.cityTick(); g.cities = g.cities.filter(c => this.st.towns[c.town].alive); for (const c of g.cities) cty.yearEnd(this, c); g.lanes = g.lanes.filter(l => this.cityOf(l.a) && this.cityOf(l.b)); g.sub = 0; g.done = 0; }
 
   private vanish(c: Civ) { c.alive = false; c.end = this.st.year; this.log('fall', c.peak > 1e6 ? 5 : 3, [c.id], c.capital, `The last homes of ${c.name} stand empty.`, [['Greatest population', this.num(c.peak)]]); }
@@ -326,7 +340,7 @@ export class Sim {
         const p = this.planet; if (!p.land[c.cell] || st.owner[c.cell] >= 0) return; const from = st.towns[civ!.capital], m = clamp(700 / eco.popOf(from), 0, 0.25), pop = eco.popOf(from) * m; if (pop < 60) return;
         const t = this.newTown(c.cell, civ!, pop, c.name || placeName(st.langs[civ!.lang], hash(this.cfg.seed, c.cell, 3))); t.faith = from.faith; from.kids *= 1 - m; from.adults *= 1 - m; from.elders *= 1 - m; this.link(t, civ!, 2); this.dirty(); say([civ!.id], t.id, `You send ${this.num(pop)} settlers from ${from.name} to found ${t.name}.`); return;
       }
-      case 'city': return;
+      case 'city': case 'rule': return;
       case 'block': st.blocks[c.key] = st.year + c.years; return;
       case 'luck': st.luck = c.salt; this.rekey(); return;
     }

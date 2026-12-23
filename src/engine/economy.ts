@@ -100,6 +100,7 @@ export function trade(S: Sim) {
     if (!r.live) continue;
     const a = st.towns[r.a], b = st.towns[r.b]; r.flow *= 0.7;
     if (!a.alive || !b.alive) { r.live = false; continue; }
+    if (r.sea && st.game && (st.game.closed.includes(a.id) || st.game.closed.includes(b.id))) continue; // blockaded
     const ca = st.civs[a.civ], cb = st.civs[b.civ]; let tariff = 0, open = 1;
     if (ca !== cb) {
       const rel = S.rel(ca.id, cb.id);

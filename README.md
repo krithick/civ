@@ -1,6 +1,14 @@
 # Civilization Architect
 
-A living-world civilization simulator with a city builder inside it. Peoples settle a generated planet, then farm, trade, invent, fight, split and fall for thousands of years. You can watch, rewind, intervene, or branch history and compare two timelines side by side. Step into any town and you build it tile by tile.
+A living world of civilizations, with a city builder inside it. Peoples settle a generated planet, then farm, trade, invent, fight, split and fall for thousands of years.
+
+There are three ways in:
+
+- **Rule a civilization.** Lead one people. Every other realm has a ruler too, an AI that trades, allies, blackmails and conquers under the same rules as you.
+- **Share a world.** Other people take thrones beside you in the same running world. AIs lead the rest.
+- **Watch as architect.** Stand above it all: rewind, intervene, or branch history and compare two timelines side by side.
+
+In each of them you can step into a town and build it tile by tile.
 
 ## Run it
 
@@ -14,6 +22,7 @@ npm install && npm run build && npm run serve
 | `npm run e2e` | Browser tests through the real controls (needs Playwright and a build) |
 | `npm run lab -- run --seed 7 --years 3000 --events` | One history in the terminal |
 | `node src/lab/soak.ts 8 3000` | Eight seeds in parallel, one line of outcomes each |
+| `node src/lab/rulers.ts 7 2000 0.8 --events` | AI rulers alone: seed, years, how broken up the land is |
 | `node src/lab/city.ts 1931 200 60 0 0 --map --why` | A steward plays a town: seed, start year, years, plan (1 as it stands, 0 bare ground), size rank |
 
 ## How it fits together
@@ -27,9 +36,12 @@ src/engine/   pure simulation, no DOM, no clock, no Math.random
   sim         owns the state, orders the yearly step, applies commands
   citydata    goods, citizen classes, buildings, goals
   city        the tile city: ground, streets, production, homes, trade, fire, links to the world
+  game        thrones, treaties, armies, fleets, sieges: every order a ruler may give, and whether it is allowed
+  rulers      the AI on a throne: five temperaments, answers to letters, war plans
   steward     rule-based planner: lays out standing towns, builds while you are away, plays the balance tests
   timeline    snapshots, rewind, fork, luck ensembles, save codes
-src/ui/       worker host, Three.js globe, Histomap timeline, eight screens
+src/ui/       worker host, Three.js globe, Histomap timeline, the screens
+  net         shared worlds: who is here, what time it is, whose order came when
 src/lab/      headless runs
 ```
 
@@ -58,6 +70,26 @@ A governed town adds `state.gov` to the world. It runs 36 ticks inside each worl
 - **Streets.** Everything must connect to the town hall. Services reach along streets, carts lose time to distance and jams, smoke lowers land value, fire spreads.
 - **One rule book.** The page previews a placement with the engine's own functions, so a preview cannot disagree with the result.
 
+## Rulers
+
+A world made for play carries `state.game`. An order from a person and an order from an AI go through the same function, `obey()`, which either does it or returns the reason it cannot be done. There are no miracles in these worlds.
+
+- **Treaties need both sides.** You write, they answer. AI rulers weigh opinion, trust, relative strength and who they fear, and tell you which it was. Attack an ally and every court that sees it trusts you less.
+- **War is fought on the map.** Raising soldiers takes them out of the fields and money out of the war chest. Armies march along real paths, cross water only in ships, and besiege towns against their walls and garrison. Fleets off a harbour cut its sea trade.
+- **Regents.** If you fall silent, an AI can mind the realm. It defends and answers letters, and never starts a war in your name.
+
+## Shared worlds
+
+Every browser runs the whole simulation. Only orders travel, each stamped with a moment in world time.
+
+- **Late orders rewind the world.** A copy that receives an order from its past goes back to just before it and replays. Orders have one agreed sequence, so all copies end up identical. Copies compare fingerprints as they go, and one that drifts reads the record again.
+- **Two paths.** Live presence carries recent orders within a fraction of a second. A log that only its owner can write carries them for good, and rebuilds the world for anyone who joins later.
+- **Time.** The longest-present player who can store the record keeps the clock. With no such player here, the world sleeps.
+- **Guests.** Someone who can open the page but not write to it plays under a separate `~name`, and the timekeeper stores their orders. Nobody can sign for a player who has a log of their own.
+- **Limits.** This is built for people who trust each other. The page cannot stop a modified client from dating its own orders in the past, from reading the whole world state, or, if it may write, from signing for a guest.
+
+`src/ui/net.ts` needs only a small document store and a presence channel, described by the interfaces at its top. On claude.ai the page's own storage provides both. `test/mock-claude.js` shows the smallest stand-in, and a server of your own would implement the same two.
+
 ## The models
 
 | System | Rule |
@@ -75,9 +107,9 @@ The constants were tuned by hand until eras, population and income looked roughl
 ## Departures from the first plan
 
 - **TypeScript engine instead of Python.** The same code runs in the page, in workers and in Node, so forks are instant and need no server.
-- **No FastAPI, PostgreSQL or Redis yet.** Nothing needs them until worlds are shared between people. The engine is already isolated for that: a server would store `(config, commands)`.
+- **No FastAPI, PostgreSQL or Redis.** Shared worlds run in lockstep in the browsers and store only orders, so there is no game server to run. A public game with strangers in it would need one, to judge orders where players cannot reach.
 - **No Next.js or Recharts.** The page is plain modules, and charts are small SVG functions.
 
 ## Not built yet
 
-Sound, bridges, rotating buildings by hand, individual families (only ruling houses are tracked by name), shared worlds, and calibration against historical data.
+Sound, bridges, rotating buildings by hand, individual families (only ruling houses are tracked by name), ships you can see inside a town's harbour, an authoritative server, and calibration against historical data.

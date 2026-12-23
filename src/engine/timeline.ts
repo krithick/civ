@@ -15,31 +15,58 @@ const civRow = (c: Civ) => [c.pop, c.gdp / Math.max(1, c.pop), c.tech.reduce((a,
 
 export class Timeline {
   cfg: WorldConfig; sim: Sim; cmds: Command[] = []; events: HistoryEvent[] = []; series: Series = { years: [], world: [], civ: {} };
-  private snaps: State[] = []; private past: Sim | null = null; private due = new Map<number, Command[]>();
+  /** A shared world: orders arrive from elsewhere, sometimes late, and recent years stay easy to replay. */
+  live = false; /** orders come from several players, so they need an agreed sequence */ shared = false; /** fingerprints of recent years, to compare with other players */ marks = new Map<number, string>();
+  private snaps: { st: State; ev: number; rows: number }[] = []; private known = new Set<string>(); private past: Sim | null = null; private due = new Map<number, Command[]>();
 
   constructor(cfg: WorldConfig, cmds: Command[] = [], from?: Seed) {
     this.cfg = cfg; this.sim = new Sim(cfg, from?.planet, from ? structuredClone(from.state) : undefined);
     if (from) { this.events = from.events; this.series = from.series; }
     for (const c of cmds) this.add(c);
     this.events.push(...this.sim.out); this.sim.out = [];
-    this.snaps.push(structuredClone(this.sim.st)); if (!from) this.record();
+    if (!from) this.record(); this.snap();
   }
+  private snap() { this.snaps.push({ st: structuredClone(this.sim.st), ev: this.events.length, rows: this.series.years.length }); }
   get head() { return this.sim.st.year; }
   /** First year this timeline can show on its own. */
-  get start() { return this.snaps[0].year; }
+  get start() { return this.snaps[0].st.year; }
+  /** Position of the head in city ticks since year 0. */
+  get tick() { return this.head * TICKS + (this.sim.st.gov?.sub ?? 0); }
 
-  private add(c: Command) { this.cmds.push(c); const l = this.due.get(c.y); if (l) l.push(c); else this.due.set(c.y, [c]); }
+  private add(c: Command) {
+    if ((c.t === 'rule' || c.t === 'city') && c.p) this.known.add(`${c.p}#${c.n}`); const l = this.due.get(c.y); if (!l) { this.due.set(c.y, [c]); this.cmds.push(c); return; }
+    // orders of one tick run in an order every copy of the world agrees on, whatever order they arrived in
+    let i = l.length; if (this.shared && (c.t === 'rule' || c.t === 'city')) while (i > 0) { const q = l[i - 1]; if ((q.t !== 'rule' && q.t !== 'city') || q.k < c.k || (q.k === c.k && ((q.p ?? '') < (c.p ?? '') || ((q.p ?? '') === (c.p ?? '') && (q.n ?? 0) <= (c.n ?? 0))))) break; i--; } l.splice(i, 0, c); this.cmds.push(c);
+  }
   /** Schedule a command for next year. Only valid at the head: changing the past is what fork() is for. */
-  command(c: Command) { if (c.t === 'city') { c.y = this.head; c.k = this.sim.st.gov?.sub ?? 0; this.add(c); this.sim.cityOrders(this.due.get(c.y)); this.drain(); } else { c.y = this.head + 1; this.add(c); } }
+  command(c: Command) { if (c.t === 'city' || c.t === 'rule') { c.y = this.head; c.k = this.sim.st.gov?.sub ?? 0; this.add(c); this.sim.cityOrders(this.due.get(c.y)); this.drain(); } else { c.y = this.head + 1; this.add(c); } }
   private drain() { this.events.push(...this.sim.out); this.sim.out = []; }
   /** Move the head forward by city ticks, crossing into new years as needed. */
   ticks(n: number, ms = Infinity): void {
-    const t0 = performance.now(); this.sim.cityOrders(this.due.get(this.head)); for (let k = 0; k < n; k++) { if ((this.sim.st.gov?.sub ?? TICKS) >= TICKS) { this.advance(this.head + 1); continue; } this.sim.cityTick(this.due.get(this.head)?.filter(c => c.t === 'city')); if (performance.now() - t0 > ms) break; } this.drain();
+    const t0 = performance.now(); if (!this.live) this.sim.cityOrders(this.due.get(this.head)); for (let k = 0; k < n; k++) { if ((this.sim.st.gov?.sub ?? TICKS) >= TICKS) { this.advance(this.head + 1); continue; } this.sim.cityTick(this.tickOrders()); if (performance.now() - t0 > ms) break; } this.drain();
+  }
+  private tickOrders() { return this.due.get(this.head)?.filter(c => c.t === 'city' || c.t === 'rule'); }
+  /** Move the head to an absolute tick, stopping early once `ms` is spent. */
+  runTo(tick: number, ms = Infinity) {
+    const t0 = performance.now(), Y = Math.floor(tick / TICKS); while (this.head < Y) { this.advance(this.head + 1); if (performance.now() - t0 > ms) return; } const g = this.sim.st.gov; if (!g) return; while (this.tick < tick && g.sub < TICKS) { this.sim.cityTick(this.tickOrders()); if (performance.now() - t0 > ms) break; } this.drain();
+  }
+  /**
+   * Take in orders from other players. One that belongs to a moment already past rewinds the world to the year
+   * before it and plays forward again, so every copy ends in the same place. Returns how much history still stands.
+   */
+  insert(cs: Command[]): { ev: number; rows: number; back: number } {
+    this.shared = true; let from = Infinity; const at = this.tick; for (const c of cs) { if (c.t !== 'rule' && c.t !== 'city') continue; if (c.p && this.known.has(`${c.p}#${c.n}`)) continue; this.add(c); if (c.y * TICKS + c.k < at) from = Math.min(from, c.y); }
+    const back = from < Infinity ? at - from * TICKS : 0; if (back) { this.rewind(from); this.runTo(at); } return { ev: this.kept.ev, rows: this.kept.rows, back };
+  }
+  private kept = { ev: 0, rows: 0 };
+  private rewind(year: number) {
+    while (this.snaps.length > 1 && this.snaps[this.snaps.length - 1].st.year > year) this.snaps.pop(); const s = this.snaps[this.snaps.length - 1]; this.past = null; for (const y of [...this.marks.keys()]) if (y > s.st.year) this.marks.delete(y);
+    this.sim = new Sim(this.cfg, this.sim.planet, structuredClone(s.st)); this.events.length = s.ev; const q = this.series; q.years.length = s.rows; q.world.length = s.rows; for (const k in q.civ) { const c = q.civ[k]; if (c.from >= s.rows) delete q.civ[k]; else c.rows.length = Math.min(c.rows.length, s.rows - c.from); } this.kept = { ev: s.ev, rows: s.rows };
   }
   /** Finish loading a save that was made part-way through a year. */
   settle(sub: number) {
     this.sim.cityOrders(this.due.get(this.head)); // the town itself may have been founded this very year
-    while ((this.sim.st.gov?.sub ?? 0) < sub && this.sim.st.gov) this.sim.cityTick(this.due.get(this.head)?.filter(c => c.t === 'city')); this.sim.cityOrders(this.due.get(this.head)); this.drain();
+    while ((this.sim.st.gov?.sub ?? 0) < sub && this.sim.st.gov) this.sim.cityTick(this.tickOrders()); this.sim.cityOrders(this.due.get(this.head)); this.drain();
   }
 
   private record() {
@@ -53,7 +80,7 @@ export class Timeline {
     while (S.st.year < to) {
       S.next(this.due); this.events.push(...S.out); S.out = [];
       if (S.st.year % ROW === 0) this.record();
-      if (S.st.year % SNAP === 0) this.snaps.push(structuredClone(S.st));
+      if (S.st.year % SNAP === 0 || this.live) { this.snap(); if (this.live) { this.snaps = this.snaps.filter(q => q.st.year % SNAP === 0 || q.st.year > S.st.year - 9 || q === this.snaps[0]); if (S.st.year % ROW === 0) { this.marks.set(S.st.year, S.fingerprint()); if (this.marks.size > 14) this.marks.delete(this.marks.keys().next().value!); } } }
       if (performance.now() - t0 > ms) break;
     }
     return S.st.year;
@@ -63,7 +90,7 @@ export class Timeline {
     if (year >= this.head) return this.sim;
     let p = this.past;
     if (!p || p.st.year > year || year - p.st.year > SNAP) {
-      let s = this.snaps[0]; for (const q of this.snaps) if (q.year <= year) s = q;
+      let s = this.snaps[0].st; for (const q of this.snaps) if (q.st.year <= year) s = q.st;
       p = this.past = new Sim(this.cfg, this.sim.planet, structuredClone(s));
     }
     while (p.st.year < year) p.next(this.due);
@@ -115,6 +142,7 @@ export function decode(code: string): Save {
   const cfg: WorldConfig = { name: String(c.name ?? 'World').slice(0, 40), seed: num('seed', 0, 4294967295, 1) >>> 0, size: Math.round(num('size', 12, 48, 32)), ocean: num('ocean', 0.4, 0.9, 0.68), warmth: num('warmth', -12, 12, 0), wet: num('wet', 0.4, 1.8, 1), relief: num('relief', 0.2, 2.5, 1), peoples: Math.round(num('peoples', 1, 12, 6)), founders: num('founders', 100, 20000, 400), pace: num('pace', 0.25, 4, 1), conflict: num('conflict', 0, 3, 1), hazard: num('hazard', 0, 3, 1) };
   if (Array.isArray(c.culture) && c.culture.length === 6 && c.culture.every(x => Number.isFinite(x))) cfg.culture = c.culture.map(x => Math.min(1, Math.max(-1, x)));
   if (typeof c.people === 'string' && c.people) cfg.people = c.people.slice(0, 24);
-  const kinds = ['pin', 'tech', 'deposit', 'disaster', 'settle', 'relation', 'ruler', 'gift', 'block', 'luck', 'city', 'colony'], cmds = (raw[1] as Command[]).filter(x => x && typeof x === 'object' && kinds.includes(x.t) && Number.isInteger(x.y) && (x.t !== 'city' || (Number.isInteger(x.k) && Number.isInteger(x.town) && Array.isArray(x.a)))).slice(0, 60000);
+  if (Number(c.isles) > 0) cfg.isles = num('isles', 0, 1, 0); if (c.play && typeof c.play === 'object') cfg.play = { start: Math.round(Math.min(2500, Math.max(0, Number((c.play as { start?: number }).start) || 0))) };
+  const kinds = ['pin', 'tech', 'deposit', 'disaster', 'settle', 'relation', 'ruler', 'gift', 'block', 'luck', 'city', 'colony', 'rule'], cmds = (raw[1] as Command[]).filter(x => x && typeof x === 'object' && kinds.includes(x.t) && Number.isInteger(x.y) && (x.t !== 'city' || (Number.isInteger(x.k) && Number.isInteger(x.town) && Array.isArray(x.a))) && (x.t !== 'rule' || (Number.isInteger(x.k) && Number.isInteger(x.civ) && Array.isArray(x.a) && typeof x.p === 'string'))).slice(0, 60000);
   return { v: ENGINE_VERSION, cfg, cmds, year: Math.min(20000, Math.max(0, Math.floor(Number(raw[2]) || 0))), mark: typeof raw[3] === 'string' ? raw[3] : '', sub: Math.min(TICKS, Math.max(0, Math.floor(Number(raw[4]) || 0))) };
 }

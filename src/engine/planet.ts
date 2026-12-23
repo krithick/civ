@@ -13,6 +13,8 @@ export interface PlanetConfig {
   wet: number;
   /** Mountain building multiplier. */
   relief: number;
+  /** 0 - 1, breaks land into islands. */
+  isles?: number;
 }
 
 export const BIOMES = ['Deep ocean', 'Shelf sea', 'Ice', 'Tundra', 'Boreal forest', 'Temperate forest',
@@ -157,6 +159,7 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
     const ridge = 1 - Math.abs(noise(seed + 31, x * 5, y * 5, z * 5)) * 1.6;
     raw[i] = base[i] + up[i] * cfg.relief * (0.8 + 0.5 * ridge) + 0.85 * fbm(seed + 21, x * 1.7, y * 1.7, z * 1.7, 6) + 0.22 * fbm(seed + 22, x * 6, y * 6, z * 6, 3);
   }
+  if (cfg.isles) for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], cut = Math.abs(noise(seed + 91, x * 2.6, y * 2.6, z * 2.6)), bump = 1.5 * fbm(seed + 92, x * 3.4, y * 3.4, z * 3.4, 4); raw[i] = raw[i] * (1 - 0.72 * cfg.isles) + cfg.isles * (0.62 * bump - 0.5 * clamp(0.16 - cut, 0, 0.16) * 6) - cfg.isles * 0.5 * clamp(y * y * 2.4 - 1.1, 0, 1); }
   const sorted = Float32Array.from(raw).sort(), sea = sorted[Math.floor(n * clamp(cfg.ocean, 0.3, 0.92))];
   const top = sorted[Math.floor(n * 0.996)] - sea, deep = sea - sorted[Math.floor(n * 0.01)];
   const elev = new Float32Array(n), land = new Uint8Array(n);
