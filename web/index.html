@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Civilization Architect</title>
+<meta name="claude:search" content="A living-world civilization simulator and city builder on a 3D globe. Peoples settle, farm, trade, invent, fight and split over thousands of years while you watch, rewind, change laws, or branch history to compare a what-if side by side. Step into any town and build it tile by tile: streets, homes that rise through six classes, production chains, services, trade. Dark plum page, teal globe, paper-toy 3D towns. Like a grand strategy or god game crossed with SimCity or Anno.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Federo&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.js"}}</script>
+</head>
+<body>
+<canvas id="globe" tabindex="0" aria-label="Globe. Drag to turn, scroll to zoom, click a settlement to inspect it. Arrow keys turn, plus and minus zoom."></canvas>
+<div id="tags-a" class="tags" aria-hidden="true"></div><div id="tags-b" class="tags" aria-hidden="true"></div>
+<div id="hover" class="tip" hidden></div>
+
+<header>
+  <button id="menu" type="button"><span>Civilization Architect</span><b>First world</b></button>
+  <button id="back" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg><span>World map</span><b></b></button>
+  <div id="clock"><strong id="year">0</strong><span id="era">Foraging age</span></div>
+  <div id="tools"><button id="undo" type="button">Undo</button><button id="whatif" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 5.5v13M6 14c0-4 11-3 11-7.5"/><circle cx="6" cy="4" r="1.5"/><circle cx="17" cy="5" r="1.5"/><circle cx="6" cy="20" r="1.5"/></svg>What if</button><claude-share></claude-share></div>
+</header>
+
+<button id="side-a" class="side" type="button">As it was</button><button id="side-b" class="side" type="button"></button>
+<nav id="rail" aria-label="Screens"></nav>
+<div id="goal" class="card"></div>
+<ol id="ticker" aria-label="Recent events"></ol>
+<div id="zoom"><button id="spinl" type="button" aria-label="Turn left">↺</button><button id="spinr" type="button" aria-label="Turn right">↻</button><button id="zin" type="button" aria-label="Zoom in">+</button><button id="zout" type="button" aria-label="Zoom out">−</button></div>
+
+<main id="panel"><div id="head"><h2>World</h2><select id="civs" aria-label="Civilization"></select></div><div id="body"></div></main>
+
+<footer id="foot">
+  <div id="play-row"><button id="play" type="button" aria-label="Play"></button><div id="rates" role="group" aria-label="Speed"><button type="button" data-r="0">Slow</button><button type="button" data-r="1">Steady</button><button type="button" data-r="2">Fast</button><button type="button" data-r="3">Rush</button></div><button id="now" type="button" hidden>Go to latest year</button><div id="cstats"></div></div>
+  <div id="tray" role="toolbar" aria-label="Buildings"></div>
+  <div id="strip" role="slider" tabindex="0" aria-label="Timeline. Each band is one civilization’s share of humanity." aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"><canvas id="hm-a"></canvas><canvas id="hm-b"></canvas><div id="split" hidden></div><div id="cursor"></div></div>
+  <div id="scale" aria-hidden="true"></div>
+</footer>
+
+<div id="cover"><p>Raising mountains…</p><i><b></b></i></div>
+<div id="tip" class="tip" hidden></div>
+<div id="toast" role="status"></div>
+
+<dialog id="worlds" aria-labelledby="wt">
+  <button id="shut" class="x" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h2 id="wt">Worlds</h2>
+  <div class="cols">
+    <form id="new">
+      <h3>Make a world</h3>
+      <canvas id="pre" width="400" height="200" role="img" aria-label="Preview map of the new planet"></canvas>
+      <div class="pair"><label>Name<input id="f-name" name="name" maxlength="40" value="New world" autocomplete="off"></label><label>Seed<span class="with"><input id="f-seed" name="seed" maxlength="40" value="42" autocomplete="off"><button id="dice" type="button">Shuffle</button></span></label></div>
+      <fieldset><legend>Planet</legend>
+        <div class="slide"><label for="f-ocean">Ocean</label><input id="f-ocean" name="ocean" type="range" min="45" max="88" value="68"><output></output></div>
+        <div class="slide"><label for="f-warmth">Climate</label><input id="f-warmth" name="warmth" type="range" min="-10" max="10" value="0" data-unit="deg"><output></output></div>
+        <div class="slide"><label for="f-wet">Rainfall</label><input id="f-wet" name="wet" type="range" min="50" max="170" value="100"><output></output></div>
+        <div class="slide"><label for="f-relief">Mountains</label><input id="f-relief" name="relief" type="range" min="30" max="220" value="100"><output></output></div>
+        <label class="mini">Detail<select id="f-size" name="size"><option value="24">Small, 5,762 cells</option><option value="32" selected>Standard, 10,242 cells</option><option value="42">Large, 17,642 cells</option></select></label></fieldset>
+      <fieldset><legend>First peoples</legend>
+        <div class="slide"><label for="f-peoples">Peoples</label><input id="f-peoples" name="peoples" type="range" min="1" max="12" value="6" data-unit="n"><output></output></div>
+        <div class="slide"><label for="f-founders">Founders each</label><input id="f-founders" name="founders" type="range" min="100" max="3000" step="100" value="400" data-unit="n"><output></output></div>
+        <div class="pair"><label>First people<input id="f-people" name="people" maxlength="24" placeholder="Named for you" autocomplete="off"></label><label>Their character<select id="f-culture" name="culture"><option value="mixed">Left to chance</option><option value="traders">Sea traders</option><option value="warriors">Warriors</option><option value="priests">Temple builders</option><option value="inventors">Inventors</option><option value="commune">Equals</option></select></label></div></fieldset>
+      <fieldset><legend>Rules of history</legend>
+        <div class="slide"><label for="f-pace">Discovery</label><input id="f-pace" name="pace" type="range" min="40" max="300" step="10" value="100"><output></output></div>
+        <div class="slide"><label for="f-conflict">Conflict</label><input id="f-conflict" name="conflict" type="range" min="0" max="250" step="10" value="100"><output></output></div>
+        <div class="slide"><label for="f-hazard">Disasters</label><input id="f-hazard" name="hazard" type="range" min="0" max="250" step="10" value="100"><output></output></div></fieldset>
+      <button class="main">Create this world</button>
+    </form>
+    <section>
+      <h3>This world</h3>
+      <div class="acts"><button id="save" type="button">Save in this browser</button><button id="copy" type="button">Copy its code</button></div>
+      <p class="hint">A code holds the settings and every change you made. Replaying it gives the same history, year for year.</p>
+      <h3>Saved worlds</h3><ul id="slots"></ul>
+      <h3>Open a code</h3><textarea id="code" rows="4" spellcheck="false" aria-label="World code" placeholder="CA1.…"></textarea><p id="codeerr" role="alert"></p><button id="load" type="button">Replay this world</button>
+    </section>
+  </div>
+</dialog>
+<script type="module" src="ui/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "civilization-architect",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic civilization simulator: a shared TypeScript engine, a 3D browser client and a headless lab.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-concurrency=4 test/*.test.ts",
+    "e2e": "node test/e2e.mjs",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "lab": "node src/lab/cli.ts"
+  },
+  "dependencies": {
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.186.0",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9"
+  }
+}
