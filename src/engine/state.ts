@@ -29,6 +29,8 @@ export interface WorldConfig extends PlanetConfig {
   nations?: true;
   /** Weapons matter: workshops arm soldiers. Absent on older worlds. */
   arms?: true;
+  /** Armies are made of kinds: archers and cavalry, tanks and planes. Absent on older worlds. */
+  units?: true;
   /** A world with rulers: every civilization is led by a person or an AI. */
   play?: { /** year the thrones open */ start: number };
 }

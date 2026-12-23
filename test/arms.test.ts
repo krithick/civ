@@ -20,5 +20,5 @@ test('of two equal armies the armed one wins', () => {
 });
 
 test('worlds without weapons stay as they were', () => {
-  const { S, own, seat, rule, t } = world(false); for (const k of KINDS) { assert.ok(id(k) >= 0); assert.match(refuse(S, own, id(k), 5, 5)!, /New worlds/); } assert.equal(seat.arms, undefined); rule('raise', t.id, 200); assert.ok(S.st.game!.forces.every(f => f.kit === undefined)); assert.ok(BT.slice(0, -3).every(b => !b.arms), 'the new buildings are at the end of the list'); for (const k of KINDS) for (const g of Object.keys(BT[id(k)].use)) assert.ok(CITY_GOODS[GI[g]], g);
+  const { S, own, seat, rule, t } = world(false); for (const k of KINDS) { assert.ok(id(k) >= 0); assert.match(refuse(S, own, id(k), 5, 5)!, /New worlds/); } assert.equal(seat.arms, undefined); rule('raise', t.id, 200); assert.ok(S.st.game!.forces.every(f => f.kit === undefined)); const first = BT.findIndex(b => b.arms); assert.ok(BT.slice(first).every(b => b.arms), 'the new buildings are at the end of the list'); for (const k of KINDS) for (const g of Object.keys(BT[id(k)].use)) assert.ok(CITY_GOODS[GI[g]], g);
 });

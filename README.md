@@ -41,6 +41,7 @@ src/engine/   pure simulation, no DOM, no clock, no Math.random
   citydata    goods, citizen classes, buildings, goals
   city        the tile city: ground, streets, production, homes, trade, fire, links to the world
   game        thrones, treaties, armies, fleets, sieges: every order a ruler may give, and whether it is allowed
+  units       kinds of army: what each is worth, what it beats, how it is built, joined and lost
   rulers      the AI on a throne: five temperaments, answers to letters, war plans
   steward     rule-based planner: lays out standing towns, builds while you are away, plays the balance tests
   timeline    snapshots, rewind, fork, luck ensembles, save codes
@@ -83,6 +84,7 @@ A world made for play carries `state.game`. An order from a person and an order 
 - **Treaties need both sides.** You write, they answer. AI rulers weigh opinion, trust, relative strength and who they fear, and tell you which it was. Attack an ally and every court that sees it trusts you less.
 - **War is fought on the map.** Raising soldiers takes them out of the fields and money out of the war chest. Armies march along real paths, cross water only in ships, and besiege towns against their walls and garrison. Fleets off a harbour cut its sea trade.
 - **Weapons.** Workshops in the towns you govern turn ore, coal, planks, tools, steel and machines into weapons for one armoury. New soldiers take from it, armies resting in your towns are re-armed, and a fully armed force fights half as hard again. Other realms keep smiths too, under the same rule.
+- **Kinds of army.** Archers, cavalry and siege engines give way to artillery, tanks, planes, air defence, missiles and warships as technology grows. A table in `units.ts` says how well each fights each, and a battle weighs it by what stands on the other side. Every town makes a few; a stables, tank factory, aircraft works or naval yard in a town you govern makes many. They wait in a reserve until you give them to an army, and an army takes only what its soldiers can supply. Planes strike within about 1,300 km of their army on Earth, missiles within 3,200 km of your towns, and air defence stops part of both.
 - **Regents.** If you fall silent, an AI can mind the realm. It defends and answers letters, and never starts a war in your name.
 
 ## Shared worlds

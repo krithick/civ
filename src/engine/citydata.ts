@@ -37,9 +37,9 @@ export const CATS: [Cat, string][] = [['homes', 'Homes'], ['food', 'Food'], ['ma
 export interface Bt {
   id: number; key: string; name: string; cat: Cat; size: number; coin: number; mats: Record<string, number>; upkeep: number; work: [number, number] | null; use: Record<string, number>; make: Record<string, number>; tech: string;
   /** ground it needs: water beside it, hill under it, trees around it, a vein of one of `veins` under it */
-  site?: 'water' | 'hill' | 'trees' | 'vein' | 'soil'; veins?: number[]; service?: string; cap?: number; radius?: number; smoke?: number; beauty?: number; needs?: number; gives?: number; store?: number; haul?: number; build: number; note: string; /** weapons made at full output */ arms?: number;
+  site?: 'water' | 'hill' | 'trees' | 'vein' | 'soil'; veins?: number[]; service?: string; cap?: number; radius?: number; smoke?: number; beauty?: number; needs?: number; gives?: number; store?: number; haul?: number; build: number; note: string; /** weapons made at full output */ arms?: number; /** the kind of army it builds instead of plain weapons */ unit?: number;
 }
-type Extra = Partial<Pick<Bt, 'site' | 'veins' | 'service' | 'cap' | 'radius' | 'smoke' | 'beauty' | 'needs' | 'gives' | 'store' | 'haul' | 'build' | 'arms'>>;
+type Extra = Partial<Pick<Bt, 'site' | 'veins' | 'service' | 'cap' | 'radius' | 'smoke' | 'beauty' | 'needs' | 'gives' | 'store' | 'haul' | 'build' | 'arms' | 'unit'>>;
 const RAW: Omit<Bt, 'id'>[] = [];
 const b = (key: string, name: string, cat: Cat, size: number, coin: number, mats: Bt['mats'], upkeep: number, work: Bt['work'], use: Bt['use'], make: Bt['make'], tech: string, note: string, x: Extra = {}) => RAW.push({ key, name, cat, size, coin, mats, upkeep, work, use, make, tech, note, build: 2, ...x });
 b('hall', 'Town hall', 'trade', 3, 0, {}, 0, null, {}, {}, '', 'Stores goods. Every road must lead back to it.', { store: 80 });
@@ -92,6 +92,15 @@ b('monument', 'Monument', 'parks', 5, 4000, { planks: 30, stone: 80, tools: 12 }
 b('armourer', 'Weaponsmith', 'crafts', 2, 220, { planks: 6, stone: 4 }, 1.4, [2, 12], { ore: 0.8, coal: 0.5, planks: 0.4 }, {}, 'copper', 'Spears, swords and shields for your armies.', { smoke: 1, arms: 1 });
 b('foundry', 'Gun foundry', 'crafts', 3, 700, { stone: 14, tools: 6 }, 3, [2, 26], { ore: 1.6, coal: 1.4, tools: 0.3 }, {}, 'gunpowder', 'Casts cannon and muskets. Far more than a smith can make by hand.', { smoke: 2, build: 4, arms: 2.4 });
 b('armsworks', 'Arms factory', 'industry', 4, 2200, { stone: 14, steel: 18, tools: 8 }, 9, [3, 48], { steel: 1.4, machines: 0.5, coal: 0.6 }, {}, 'engine', 'Rifles, shells and vehicles by the trainload.', { smoke: 2.8, build: 6, arms: 6 });
+b('bowyer', 'Bowyer', 'crafts', 2, 130, { planks: 5 }, 0.9, [1, 9], { planks: 0.6, wool: 0.3 }, {}, '', 'Bows and the archers to draw them.', { arms: 1, unit: 0 });
+b('stables', 'Cavalry stables', 'crafts', 3, 280, { planks: 10 }, 1.7, [1, 14], { grain: 1.4, tools: 0.12 }, {}, 'riding', 'Trains riders and their horses.', { arms: 1.1, unit: 1 });
+b('siegeyard', 'Siege workshop', 'crafts', 3, 340, { planks: 10, stone: 6 }, 2, [2, 16], { planks: 1.2, tools: 0.3 }, {}, 'engineering', 'Rams, towers and stone throwers for walled towns.', { arms: 0.9, unit: 2 });
+b('gunworks', 'Cannon works', 'crafts', 3, 820, { stone: 14, tools: 6 }, 3.2, [2, 28], { ore: 1.6, coal: 1.4, tools: 0.3 }, {}, 'gunpowder', 'Artillery that breaks lines and walls.', { smoke: 2, build: 4, arms: 1.6, unit: 3 });
+b('tankworks', 'Tank factory', 'industry', 4, 2600, { stone: 14, steel: 22, tools: 8 }, 11, [3, 52], { steel: 1.8, machines: 0.8, oil: 0.4 }, {}, 'engine', 'Tanks. They need steel, machines and oil.', { smoke: 2.6, build: 7, arms: 2.2, unit: 4 });
+b('airworks', 'Aircraft works', 'industry', 4, 3200, { stone: 12, steel: 22, machines: 8 }, 13, [4, 48], { steel: 0.6, machines: 1, oil: 0.6 }, {}, 'aviation', 'Warplanes, with a strip to fly them from.', { smoke: 1.2, needs: 18, build: 8, arms: 2.2, unit: 5 });
+b('flakworks', 'Air defence works', 'industry', 3, 2000, { steel: 16, machines: 4 }, 8, [3, 34], { steel: 1, machines: 0.5 }, {}, 'aviation', 'Guns and radar that clear the sky.', { smoke: 1.4, build: 6, arms: 2, unit: 6 });
+b('missileworks', 'Missile plant', 'industry', 4, 3600, { steel: 24, machines: 10 }, 14, [4, 50], { steel: 0.6, electronics: 0.5, oil: 0.5 }, {}, 'electronics', 'Each missile flies once, and far.', { smoke: 1, needs: 24, build: 9, arms: 1.8, unit: 7 });
+b('navalyard', 'Naval yard', 'industry', 4, 2400, { planks: 10, stone: 14, steel: 16 }, 9, [2, 46], { steel: 1.6, coal: 1, tools: 0.3 }, {}, 'steam', 'Warships. Build it beside water.', { site: 'water', smoke: 2, build: 7, arms: 2, unit: 8 });
 /** One unit of weapons arms this share of the region around a town. Towns stand for far more people than they show. */
 export const ARMED = 0.00024;
 export const BT: Bt[] = RAW.map((x, id) => ({ ...x, id }));

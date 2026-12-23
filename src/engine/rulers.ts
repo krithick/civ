@@ -8,6 +8,7 @@ import { popOf } from './economy.ts';
 import { barred, forcesOf, foes, friendly, game, garrison, goHome, handsOn, levyMax, march, menCost, near, obey, power, powers, quality, settle, shipCap, shipCost, trust, wall } from './game.ts';
 import type { Deal, Force, Offer } from './game.ts';
 import { gap } from './society.ts';
+import { join, room, siegeWorth, worth } from './units.ts';
 import type { Sim } from './sim.ts';
 import type { Civ, Settlement } from './state.ts';
 
@@ -76,13 +77,13 @@ function arm(S: Sim, c: Civ, war: Civ[], fear: number, say: (a: (number | string
 function command(S: Sim, c: Civ, war: Civ[]) {
   const st = S.st, g = game(S), fs = forcesOf(S, c.id).filter(f => !f.ready), q0 = quality(S, c); if (!fs.length) return; const foe = (id: number) => war.some(o => o.id === id);
   // defend first: a hostile army near one of our towns
-  const danger: { t: Settlement; m: number }[] = []; for (const e of g.forces) { if (!foe(e.civ) || e.men < 50) continue; const t = near(S, e.cell, q => q.civ === c.id); if (t && (e.goal === t.id || S.dist(t.cell, e.cell) < S.cell * 3)) danger.push({ t, m: e.men * quality(S, st.civs[e.civ]) }); }
-  for (const d of danger) { const f = fs.filter(q => q.men > 50 && q.goal < 0).sort((a, b) => S.dist(a.cell, d.t.cell) - S.dist(b.cell, d.t.cell) || a.id - b.id)[0]; if (f && f.men * q0 + garrison(d.t) * q0 * wall(S, d.t) > d.m * 0.6 && f.cell !== d.t.cell) march(S, f, d.t.cell); if (f) f.prog += 0; }
+  const danger: { t: Settlement; m: number }[] = []; for (const e of g.forces) { if (!foe(e.civ) || e.men < 50) continue; const t = near(S, e.cell, q => q.civ === c.id); if (t && (e.goal === t.id || S.dist(t.cell, e.cell) < S.cell * 3)) danger.push({ t, m: (e.men + (e.u ? worth(e.u) : 0)) * quality(S, st.civs[e.civ]) }); }
+  for (const d of danger) { const f = fs.filter(q => q.men > 50 && q.goal < 0).sort((a, b) => S.dist(a.cell, d.t.cell) - S.dist(b.cell, d.t.cell) || a.id - b.id)[0]; if (f && (f.men + (f.u ? worth(f.u) : 0)) * q0 + garrison(d.t) * q0 * wall(S, d.t) > d.m * 0.6 && f.cell !== d.t.cell) march(S, f, d.t.cell); if (f) f.prog += 0; }
   const threatened = new Set(danger.map(d => d.t.cell)); const idle = fs.filter(f => !f.path.length && f.goal < 0 && !threatened.has(f.cell)); if (!war.length) { for (const f of idle) { const t = st.owner[f.cell]; if (t < 0 || !friendly(S, f.civ, st.towns[t].civ)) goHome(S, f); } return; }
   const main = idle.filter(f => f.men > 0).sort((a, b) => b.men - a.men || a.id - b.id); if (!main.length) { for (const f of idle) if (f.ships > 0 && f.men < 1) prowl(S, c, f, war); return; }
   const lead = main[0]; for (const f of main.slice(1)) if (S.dist(f.cell, lead.cell) < 0.5 && f.men < lead.men && !st.towns.some(t => t.alive && t.cell === f.cell && threatened.has(t.cell))) march(S, f, lead.cell);
-  const my = lead.men * q0 * (0.6 + 0.4 * lead.grit), goals = S.live().filter(t => foe(t.civ)).map(t => { const o = st.civs[t.civ], D = (garrison(t) + 30) * quality(S, o) * wall(S, t), odds = my / (my + D); return { t, odds, v: odds * 2 + Math.min(1, popOf(t) / Math.max(1, c.pop * 0.2)) * 0.5 - S.dist(t.cell, lead.cell) * 3.2 - (st.civs[t.civ].capital === t.id ? -0.15 : 0) }; }).filter(q => q.odds > 0.56 - 0.1 * c.ruler.traits[0]).sort((a, b) => b.v - a.v || a.t.id - b.t.id).slice(0, 3);
-  for (const q of goals) { if (!march(S, lead, q.t.cell)) return; const need = Math.ceil(lead.men / shipCap(c)), port = near(S, lead.cell, t => t.civ === c.id && t.coastal), fl = fs.find(f => f.ships >= need && !f.path.length && f.men < 1); if (port && fl) { if (lead.cell === port.cell && fl.cell === port.cell) { lead.ships += fl.ships; fl.ships = 0; fl.men = 0; if (!march(S, lead, q.t.cell)) return; } else { if (lead.cell !== port.cell) march(S, lead, port.cell); if (fl.cell !== port.cell) march(S, fl, port.cell); return; } } }
+  const my = (lead.men + (lead.u ? siegeWorth(lead.u) : 0)) * q0 * (0.6 + 0.4 * lead.grit), goals = S.live().filter(t => foe(t.civ)).map(t => { const o = st.civs[t.civ], D = (garrison(t) + 30) * quality(S, o) * wall(S, t), odds = my / (my + D); return { t, odds, v: odds * 2 + Math.min(1, popOf(t) / Math.max(1, c.pop * 0.2)) * 0.5 - S.dist(t.cell, lead.cell) * 3.2 - (st.civs[t.civ].capital === t.id ? -0.15 : 0) }; }).filter(q => q.odds > 0.56 - 0.1 * c.ruler.traits[0]).sort((a, b) => b.v - a.v || a.t.id - b.t.id).slice(0, 3);
+  for (const q of goals) { if (!march(S, lead, q.t.cell)) return; const need = Math.ceil((S.cfg.units ? room(lead) : lead.men) / shipCap(c)), port = near(S, lead.cell, t => t.civ === c.id && t.coastal), fl = fs.find(f => f.ships >= need && !f.path.length && f.men < 1); if (port && fl) { if (lead.cell === port.cell && fl.cell === port.cell) { lead.ships += fl.ships; if (fl.u) join(lead, fl); fl.ships = 0; fl.men = 0; if (!march(S, lead, q.t.cell)) return; } else { if (lead.cell !== port.cell) march(S, lead, port.cell); if (fl.cell !== port.cell) march(S, fl, port.cell); return; } } }
   for (const f of idle) if (f.ships > 0 && f.men < 1 && !f.path.length) prowl(S, c, f, war);
 }
 /** Idle fleets lie off enemy harbours. */

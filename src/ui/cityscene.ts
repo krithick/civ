@@ -6,7 +6,7 @@ import { ground, keepLayout, layout, plots, refuse, street, yieldAt, inside, at 
 import type { Bld, City, Ground, Layout } from '../engine/city.ts';
 import { BI, BT, CITY_GOODS, GI, N, SI, ST } from '../engine/citydata.ts';
 import type { Stage } from './globe.ts';
-import { HUES } from './globe.ts';
+import { HUES, piece } from './globe.ts';
 import { model } from './models.ts';
 import { Country, LAND } from './country.ts';
 import type { Mark } from './country.ts';
@@ -17,7 +17,7 @@ export type Tool = { k: 'none' } | { k: 'road'; kind: number } | { k: 'homes' } 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), col = new THREE.Color(), cl = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const VEIN = ['', '#3f9f86', '#cfd6dd', '#b5623c', '#ffc54d', '#2f262c', '#241b22', '#e2553d', '', '#fff6ee'];
 /** The page has no Sim, only a view of one. This dresses the view up so the engine's own rules can judge a site. */
-export function asSim(planet: Planet, seed: number, v: CityView, w: View): Sim { const towns: unknown[] = []; for (const t of w.towns) towns[t.id] = t; towns[v.town.id] = v.town; const civs = w.civs.slice(); civs[v.civ.id] = v.civ; return { planet, cfg: { seed, ...(v.armoury === null ? {} : { arms: true }) }, st: { towns, civs, dep: w.dep, soil: w.soil, routes: [], year: v.year }, peek: () => undefined } as unknown as Sim; }
+export function asSim(planet: Planet, seed: number, v: CityView, w: View): Sim { const towns: unknown[] = []; for (const t of w.towns) towns[t.id] = t; towns[v.town.id] = v.town; const civs = w.civs.slice(); civs[v.civ.id] = v.civ; return { planet, cfg: { seed, ...(v.armoury === null ? {} : { arms: true }), ...(v.park ? { units: true } : {}) }, st: { towns, civs, dep: w.dep, soil: w.soil, routes: [], year: v.year }, peek: () => undefined } as unknown as Sim; }
 
 /** How near and far the camera goes, and how far it may stray from the town. */
 const CLOSE = 11, WIDE = 360, ROAM = 170, HAZE = '#e8cdb6';
@@ -42,7 +42,10 @@ export class CityScene {
     for (let k = 0; k < 40; k++) { const f = new THREE.Sprite(); f.visible = false; f.renderOrder = 5; this.flags.push(f); this.scene.add(f); }
     this.scene.add(s, s.target, new THREE.HemisphereLight('#fff2e6', '#8c6478', 1.5), this.roads, this.things, this.tint, this.marks, this.ghost, this.ring, this.puffs, this.flames); this.input();
   }
-  private icons: Record<number, THREE.SpriteMaterial>;
+  private icons: Record<number, THREE.SpriteMaterial>; private raiders: { m: THREE.Mesh; t: number; x: number; z: number; fall: boolean }[] = [];
+  /** Planes cross the town, or missiles come down on it. */
+  raid(rocket: boolean) { if (this.st.still) return; for (let k = 0; k < (rocket ? 5 : 7); k++) { const m = new THREE.Mesh(piece(rocket ? 'missiles' : 'planes'), new THREE.MeshLambertMaterial({ vertexColors: true, color: '#e9ded6' })); m.scale.setScalar(rocket ? 2.6 : 3); m.castShadow = true; this.scene.add(m); this.raiders.push({ m, t: -k * 0.22, x: this.tx + (((k * 37) % 23) - 11), z: this.tz + (((k * 53) % 19) - 9), fall: rocket }); } }
+  private raids(dt: number) { for (const r of [...this.raiders]) { r.t += dt / (r.fall ? 1.1 : 3.2); r.m.visible = r.t >= 0; if (r.t < 0) continue; if (r.t >= 1) { this.scene.remove(r.m); (r.m.material as THREE.Material).dispose(); this.raiders.splice(this.raiders.indexOf(r), 1); continue; } if (r.fall) { r.m.position.set(r.x - 26 * (1 - r.t), 34 * (1 - r.t * r.t), r.z); r.m.lookAt(r.x, 0, r.z); } else { r.m.position.set(r.x - 60 + 120 * r.t, 9 + Math.sin(r.t * 6), r.z - 20 + 40 * r.t); r.m.lookAt(r.x + 90, 9, r.z + 30); } } }
 
   // --------------------------------------------------------------- state in
   /** Come down to a town: from the sky, or across country from the town left behind. */
@@ -168,6 +171,6 @@ export class CityScene {
     if (this.folk) { this.walks.forEach((c, k) => { along(c.p, (c.o + t * c.s) % 1, 0.36, 0.035, m); this.folk!.setMatrixAt(k, m); }); this.folk.count = this.walks.length; this.folk.instanceMatrix.needsUpdate = true; }
     for (const s of this.spins) s.m.rotateZ(this.running && !this.st.still ? -dt * s.s : 0); const B = this.v?.city.b; let n = 0; for (const [x, y, z, k] of this.smoky) { const b = B?.[k]; if (!b || b.e < 0.12) continue; for (let j = 0; j < 3 && n < 150; j++) { const u = (t * 0.16 + j / 3 + k * 0.13) % 1, s = 0.5 + u * 1.7; m.compose(V(x + u * 1.1, y + u * 3, z - u * 0.5), q.identity(), V(s, s * 0.85, s)); this.puffs.setMatrixAt(n++, m); } } this.puffs.count = n; this.puffs.instanceMatrix.needsUpdate = true;
     n = 0; for (const b of B ?? []) if (b.fire > 0) for (let j = 0; j < 4 && n < 90; j++) { const s = BT[b.t].size, h = 0.8 + 0.5 * Math.sin(now / 90 + j * 2 + b.id); m.compose(V(b.x + s * (0.3 + 0.4 * (j & 1)), 0.4, b.y + s * (0.3 + 0.4 * (j >> 1))), q.identity(), V(1, h, 1)); this.flames.setMatrixAt(n++, m); } this.flames.count = n; this.flames.instanceMatrix.needsUpdate = true;
-    const f = this.dist * 0.026; for (const s of this.flags) if (s.visible) s.scale.set(f, f, f); this.aim(); this.country.frame(t, dt); const fog = this.scene.fog as THREE.Fog; fog.near = this.dist * 1.2 + 20; fog.far = this.dist * 1.2 + 360; this.names(); this.st.r.setViewport(0, 0, this.w, this.h); this.st.r.clear(); this.st.r.render(this.scene, this.cam);
+    const f = this.dist * 0.026; for (const s of this.flags) if (s.visible) s.scale.set(f, f, f); this.aim(); if (this.raiders.length) this.raids(dt); this.country.frame(t, dt); const fog = this.scene.fog as THREE.Fog; fog.near = this.dist * 1.2 + 20; fog.far = this.dist * 1.2 + 360; this.names(); this.st.r.setViewport(0, 0, this.w, this.h); this.st.r.clear(); this.st.r.render(this.scene, this.cam);
   }
 }
