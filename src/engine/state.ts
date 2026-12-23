@@ -23,6 +23,8 @@ export interface WorldConfig extends PlanetConfig {
   people?: string;
   /** Break the continents into islands, 0 - 1. Absent on older worlds. */
   isles?: number;
+  /** 'one': all land is a single connected continent. Absent on older worlds. */
+  land?: 'one';
   /** A world with rulers: every civilization is led by a person or an AI. */
   play?: { /** year the thrones open */ start: number };
 }

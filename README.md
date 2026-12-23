@@ -29,7 +29,7 @@ npm install && npm run build && npm run serve
 
 ```
 src/engine/   pure simulation, no DOM, no clock, no Math.random
-  planet      geodesic grid, plates, winds and rain, rivers, biomes, deposits
+  planet      geodesic grid, plates, winds and rain, rivers, biomes, deposits. New worlds are one connected continent
   economy     climate, farming, extraction, crafts, prices, trade, births and deaths, disease, soil and forest
   society     happiness, power blocs, stress, government, rulers, laws, science, culture, faith
   diplomacy   contact, opinion, treaties, war, conquest, union

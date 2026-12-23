@@ -56,8 +56,8 @@
       <canvas id="pre" width="400" height="200" role="img" aria-label="Preview map of the new planet"></canvas>
       <div class="pair"><label>Name<input id="f-name" name="name" maxlength="40" value="New world" autocomplete="off"></label><label>Seed<span class="with"><input id="f-seed" name="seed" maxlength="40" value="42" autocomplete="off"><button id="dice" type="button">Shuffle</button></span></label></div>
       <fieldset><legend>Planet</legend>
+        <label class="mini">Land<select id="f-land" name="land"><option value="one" selected>One connected continent</option><option value="several">Several continents</option><option value="mixed">Continents and islands</option><option value="isles">Mostly islands</option></select></label>
         <div class="slide"><label for="f-ocean">Ocean</label><input id="f-ocean" name="ocean" type="range" min="45" max="88" value="68"><output></output></div>
-        <div class="slide"><label for="f-isles">Islands</label><input id="f-isles" name="isles" type="range" min="0" max="100" value="70"><output></output></div>
         <div class="slide"><label for="f-warmth">Climate</label><input id="f-warmth" name="warmth" type="range" min="-10" max="10" value="0" data-unit="deg"><output></output></div>
         <div class="slide"><label for="f-wet">Rainfall</label><input id="f-wet" name="wet" type="range" min="50" max="170" value="100"><output></output></div>
         <div class="slide"><label for="f-relief">Mountains</label><input id="f-relief" name="relief" type="range" min="30" max="220" value="100"><output></output></div>

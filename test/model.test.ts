@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG } from '../src/engine/state.ts';
 import { TECHS, GOVS, LAWS } from '../src/engine/data.ts';
 import { popOf } from '../src/engine/economy.ts';
 import { moods } from '../src/engine/society.ts';
+import { decode, encode } from '../src/engine/timeline.ts';
 
 const cfg = { ...DEFAULT_CONFIG, size: 20 };
 /** Every number in the state must be finite; every share must be a share. */
@@ -54,4 +55,12 @@ test('rule tables are consistent', () => {
   for (const t of TECHS) for (const p of t.pre) { assert.ok(p !== undefined, t.key); assert.ok(p < t.id, `${t.key} comes after ${TECHS[p].key}`); assert.ok(TECHS[p].era <= t.era); }
   for (const g of GOVS) { assert.equal(g.like.length, 5); if (g.need) assert.ok(TECHS.some(t => t.key === g.need), g.need); }
   for (const l of LAWS) { assert.equal(l.opts.length, 3); assert.equal(l.note.length, 3); for (const n of l.need) if (n) assert.ok(TECHS.some(t => t.key === n), n); }
+});
+
+test('a one-continent world is one continent, whatever the seed, size or sea level', () => {
+  for (const [seed, size, ocean] of [[77, 32, 0.7], [1931, 32, 0.68], [7, 24, 0.7], [21, 24, 0.88], [3, 16, 0.45], [58, 12, 0.7], [900, 20, 0.8]]) {
+    const p = buildPlanet({ ...DEFAULT_CONFIG, seed, size, ocean, land: 'one' }), first = p.land.indexOf(1), Q = [first], seen = new Uint8Array(p.n); seen[first] = 1; for (let k = 0; k < Q.length; k++) for (let q = 0; q < 6; q++) { const j = p.nbr[Q[k] * 6 + q]; if (j >= 0 && p.land[j] && !seen[j]) { seen[j] = 1; Q.push(j); } }
+    const all = p.land.reduce((a, b) => a + b, 0); assert.equal(Q.length, all, `seed ${seed}: ${all - Q.length} cells are cut off`); assert.ok(Math.abs(all / p.n - (1 - ocean)) < 0.06, `seed ${seed}: ${(all / p.n).toFixed(2)} land for ocean ${ocean}`);
+  }
+  const code = encode({ cfg: { ...DEFAULT_CONFIG, land: 'one' }, cmds: [], year: 0 }); assert.equal(decode(code).cfg.land, 'one', 'codes remember it'); assert.ok(!('land' in decode(encode({ cfg: DEFAULT_CONFIG, cmds: [], year: 0 })).cfg), 'older worlds keep their own map');
 });

@@ -15,6 +15,8 @@ export interface PlanetConfig {
   relief: number;
   /** 0 - 1, breaks land into islands. */
   isles?: number;
+  /** 'one': a single continent, every place on it reachable on foot. Absent on older worlds. */
+  land?: 'one';
 }
 
 export const BIOMES = ['Deep ocean', 'Shelf sea', 'Ice', 'Tundra', 'Boreal forest', 'Temperate forest',
@@ -160,7 +162,20 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
     raw[i] = base[i] + up[i] * cfg.relief * (0.8 + 0.5 * ridge) + 0.85 * fbm(seed + 21, x * 1.7, y * 1.7, z * 1.7, 6) + 0.22 * fbm(seed + 22, x * 6, y * 6, z * 6, 3);
   }
   if (cfg.isles) for (let i = 0; i < n; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], cut = Math.abs(noise(seed + 91, x * 2.6, y * 2.6, z * 2.6)), bump = 1.5 * fbm(seed + 92, x * 3.4, y * 3.4, z * 3.4, 4); raw[i] = raw[i] * (1 - 0.72 * cfg.isles) + cfg.isles * (0.62 * bump - 0.5 * clamp(0.16 - cut, 0, 0.16) * 6) - cfg.isles * 0.5 * clamp(y * y * 2.4 - 1.1, 0, 1); }
-  const sorted = Float32Array.from(raw).sort(), sea = sorted[Math.floor(n * clamp(cfg.ocean, 0.3, 0.92))];
+  const dry = clamp(cfg.ocean, 0.3, 0.92); let level = 0;
+  if (cfg.land === 'one') {
+    // gather the land on one side of the globe, off the poles, and let the usual plates and noise shape it
+    const c = new Rng(seed ^ 0x2f6b).dir(); c[1] *= 0.35; const m = 1 / sqrt(c[0] ** 2 + c[1] ** 2 + c[2] ** 2);
+    for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1]; raw[i] += 0.8 * (pos[i * 3] * c[0] + y * c[1] + pos[i * 3 + 2] * c[2]) * m - 0.5 * clamp(y * y * 2.4 - 1.2, 0, 1); }
+    // then keep only the largest piece. Lower water joins more of the land, so search for the level that leaves the largest
+    // piece closest to the share of the globe that was asked for
+    const order = Float32Array.from(raw).sort(), part = new Int32Array(n), largest = (line: number): [number, number] => {
+      part.fill(-1); let best = -1, most = 0; for (let i = 0; i < n; i++) { if (raw[i] <= line || part[i] >= 0) continue; const Q = [i]; part[i] = i; for (let k = 0; k < Q.length; k++) for (let q = 0; q < 6; q++) { const j = nbr[Q[k] * 6 + q]; if (j >= 0 && part[j] < 0 && raw[j] > line) { part[j] = i; Q.push(j); } } if (Q.length > most) { most = Q.length; best = i; } } return [best, most / n];
+    };
+    let lo = Math.max(0.05, dry - 0.3), hi = dry, off = 9; for (let pass = 0; pass < 10; pass++) { const mid = pass ? (lo + hi) / 2 : dry, line = order[Math.floor(n * mid)], miss = largest(line)[1] - (1 - dry); if (Math.abs(miss) < off) { off = Math.abs(miss); level = line; } if (Math.abs(miss) < 0.003) break; if (miss < 0) hi = mid; else lo = mid; }
+    const [keep] = largest(level); for (let i = 0; i < n; i++) if (part[i] >= 0 && part[i] !== keep) raw[i] = level - 0.03 - 0.25 * (raw[i] - level);
+  }
+  const sorted = Float32Array.from(raw).sort(), sea = cfg.land === 'one' ? level : sorted[Math.floor(n * dry)];
   const top = sorted[Math.floor(n * 0.996)] - sea, deep = sea - sorted[Math.floor(n * 0.01)];
   const elev = new Float32Array(n), land = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
