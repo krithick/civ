@@ -160,6 +160,13 @@ export class CityScene {
   turn(a: number) { this.yaw += a; }
   look(b: Bld) { this.to = { x: b.x + 1, z: b.y + 1, d: Math.min(this.dist, 26) }; }
   /** Screen position of a tile, for tests and tips. */
+  /** Free ground for a home beside a street that leads to the hall, nearest to the hall first. Roomy ground comes before tight corners, so a click a little to one side still works. */
+  plots(): [number, number][] {
+    const S = this.S, c = this.v?.city, L = this.L; if (!S || !c || !L) return []; const key = `${c.town}.${c.rev}.${c.b.length}`; if (this.spare.key === key) return this.spare.at; const cx = c.b[0]?.x ?? N / 2, cy = c.b[0]?.y ?? N / 2, at: [number, number][] = [];
+    for (let y = 1; y < N - 3; y++) for (let x = 1; x < N - 3; x++) { if ([[-1, 0], [-1, 1], [2, 0], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2]].some(([q, r]) => c.road[idx(x + q, y + r)] && L.dist[idx(x + q, y + r)] >= 0) && !refuse(S, c, BI.house, x, y)) at.push([x, y]); }
+    const free = new Set(at.map(q => idx(q[0], q[1]))), rank = new Map(at.map(q => [q, (q[0] - cx) ** 2 + (q[1] - cy) ** 2 + 400 * [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !free.has(idx(q[0] + x, q[1] + y))).length])); at.sort((a, b) => rank.get(a)! - rank.get(b)!); this.spare = { key, at: at.slice(0, 80) }; return this.spare.at;
+  }
+  private spare: { key: string; at: [number, number][] } = { key: '', at: [] };
   screen(x: number, y: number): [number, number] { this.aim(); const p = V(x + 0.5, this.lift(x, y) + 0.1, y + 0.5).project(this.cam); return [(p.x * 0.5 + 0.5) * this.w, (0.5 - p.y * 0.5) * this.h]; }
 
   resize(w: number, h: number) { this.w = w; this.h = h; }
