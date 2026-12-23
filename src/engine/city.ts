@@ -6,7 +6,7 @@
 import { clamp, hash, log, noise, sqrt, unit } from './dmath.ts';
 import type { Planet } from './planet.ts';
 import { TX, VALUE } from './data.ts';
-import { BI, BT, CITY_GOODS, GI, GOALS, MAKER, N, SERVICES, SI, ST, TICKS, TIERS, WORKING } from './citydata.ts';
+import { ARMED, BI, BT, CITY_GOODS, GI, GOALS, MAKER, N, SERVICES, SI, ST, TICKS, TIERS, WORKING } from './citydata.ts';
 import type { Bt } from './citydata.ts';
 import type { Sim } from './sim.ts';
 import type { Settlement } from './state.ts';
@@ -17,7 +17,7 @@ export interface City {
   town: number; born: number; coin: number; stock: number[]; tax: number; b: Bld[]; road: Uint8Array; next: number; rev: number;
   /** per good: 0 leave, 1 buy up to the level, 2 sell above it */
   trade: [number, number][]; glut: number[]; goal: number; earned: number; auto: number; grow: number; grant: number; undo: { b: number[]; r: number[]; pay: Record<string, number> }[];
-  made: number[]; used: number[]; fill: number[]; serve: number[]; have: number[]; want: number[]; pop: number[]; power: [number, number]; mood: number; books: Record<string, number>; hist: number[][]; give: number[]; lost: number;
+  made: number[]; used: number[]; fill: number[]; serve: number[]; have: number[]; want: number[]; pop: number[]; power: [number, number]; mood: number; books: Record<string, number>; hist: number[][]; give: number[]; lost: number; /** weapons made so far this year, and soldiers armed by last year's */ arms?: number; forged?: number;
 }
 export interface Lane { a: number; b: number; g: number; n: number }
 export interface Gov { sub: number; done: number; cities: City[]; lanes: Lane[] }
@@ -110,6 +110,7 @@ export function yieldAt(S: Sim, c: City, G: Ground, occ: Int32Array, deps: numbe
 export const knows = (S: Sim, c: City, tech: string) => !tech || !!S.st.civs[S.st.towns[c.town].civ].tech[TX[tech]];
 /** Null when a building may stand here, else the reason it may not. */
 export function refuse(S: Sim, c: City, t: number, x: number, y: number, skip = -1): string | null {
+  if (BT[t]?.arms && !S.cfg.arms) return 'Armies in this world make do without workshops. New worlds have them.';
   const T = BT[t]; if (!T || t === BI.hall) return 'This cannot be built.'; if (!knows(S, c, T.tech)) return 'Your civilization has not discovered this yet.'; if (!inside(x, y, T.size)) return 'Too close to the edge of the map.';
   const L = layout(S, c), G = ground(S.planet, S.cfg.seed, S.st.towns[c.town].cell), mining = T.site === 'hill' || T.site === 'vein';
   for (let q = 0; q < T.size; q++) for (let r = 0; r < T.size; r++) { const i = at(x + r, y + q); if (c.road[i]) return 'A road is in the way.'; if (L.occ[i] >= 0 && L.occ[i] !== skip) return 'Something already stands here.'; if (G.kind[i] === 1) return 'This is water.'; if (G.kind[i] === 2 && !mining) return 'Too steep. Only mines and quarries can work a hillside.'; }
@@ -202,7 +203,7 @@ export function tick(S: Sim, c: City, rehearsal = false, k0 = 0) {
     if (ins.length || outs.length) {
       e *= L.haul[q]; e *= pace(S, c, T);
       for (const g of ins) { const f = c.stock[GI[g]] / (T.use[g] * Math.max(0.05, e)); if (f < 1) { e *= f; if (f < 0.8) s = ST.INPUT; } } for (const g of outs) { const room = cap - c.stock[GI[g]]; if (room < T.make[g] * e) { e = Math.min(e, Math.max(0, room / T.make[g])); if (e < 0.5) s = ST.FULL; } }
-      for (const g of ins) { const i = GI[g], x = T.use[g] * e; c.stock[i] -= x; used[i] += x; } for (const g of outs) { const i = GI[g], x = T.make[g] * e; c.stock[i] += x; made[i] += x; }
+      for (const g of ins) { const i = GI[g], x = T.use[g] * e; c.stock[i] -= x; used[i] += x; } for (const g of outs) { const i = GI[g], x = T.make[g] * e; c.stock[i] += x; made[i] += x; } if (T.arms && !rehearsal) c.arms = (c.arms ?? 0) + T.arms * e;
     }
     if (T.service) seats[SI[T.service]] += T.cap! * Math.min(1, e * 1.25); if (T.haul) { if (!mk.routes) { s = ST.ROUTE; e = 0; } ship += T.haul * e * (T.key === 'harbour' ? 1 + 0.12 * civ.mul.sail : 1) * sqrt(sqrt(civ.mul.trade)); }
     b.e = clamp(e, 0, 1.5); b.s = s;
@@ -258,6 +259,7 @@ export function yearEnd(S: Sim, c: City) {
   // food, crafts, trade, literacy, health, mood, research: each a bounded bonus on top of what the region does alone
   c.give = [0.25 * size * clamp((c.made[GI.bread] + c.made[GI.fish] + c.made[GI.beer]) / Math.max(1, all * 0.005)), 0.45 * size * clamp(craft), 0.4 * size * clamp((c.books.sold ?? 0) / (200 + all)), 0.25 * size * sv('school'), 0.35 * size * Math.max(sv('doctor'), sv('hospital')), 24 * (c.mood - 0.55) * (0.4 + 0.6 * size), 0.2 * size * sv('university')];
   t.infra = clamp(t.infra + 0.12 * size, 0, 12 * sqrt(civ.mul.build)); if (c.b.some(b => b.t === BI.guard)) t.walls = clamp(t.walls + 0.01);
+  if (c.arms !== undefined && S.st.game) { c.forged = Math.round(c.arms * ARMED * (t.kids + t.adults + t.elders)); c.arms = 0; const s = S.st.game.seats[civ.id]; if (s) s.arms = (s.arms ?? 0) + c.forged; }
   civ.treasury += Math.max(0, c.books.tax ?? 0) * 0.02 * Math.max(1, civ.wage);
   c.hist.push([S.st.year, Math.round(all), Math.round(c.coin), Math.round(c.books.tax ?? 0), Math.round(-(c.books.upkeep ?? 0)), Math.round((c.books.sold ?? 0) + (c.books.bought ?? 0)), +c.mood.toFixed(3)]); if (c.hist.length > 240) c.hist.shift(); c.books = {}; c.lost = 0;
   if (t.plague > 0.05) { const cure = 1 - 0.7 * Math.max(sv('doctor'), sv('hospital')); for (const b of c.b) if (b.t === BI.house) b.p *= 1 - clamp(t.plague * 0.35 * cure); }

@@ -199,7 +199,9 @@ export class GlobeWorld {
   }
   private names() {
     const v = this.view!, seen = new Set<string>(), R = this.rel, set = (id: string, txt: string, p: THREE.Vector3, size: number, kind: string, hue?: string) => { seen.add(id); let l = this.labels.get(id); if (!l) { const e = document.createElement('span'); e.className = `tag ${kind}`; this.el.append(e); l = { e, p, size, kind }; this.labels.set(id, l); } if (l.e.textContent !== txt) l.e.textContent = txt; l.p = p; l.size = size; if (hue) l.e.style.setProperty('--c', hue); };
-    const mid = new Map<number, [THREE.Vector3, number]>(); for (const t of v.towns) { const m = mid.get(t.civ) ?? [V(0, 0, 0), 0]; m[0].addScaledVector(R.at(t.cell).normalize(), t.cells.length); m[1] += t.cells.length; mid.set(t.civ, m); }
+    // a country's name goes in the middle of its main land, so a far-off province cannot drag it out to sea
+    const of = new Map<number, { p: THREE.Vector3; n: number }[]>(), mid = new Map<number, [THREE.Vector3, number]>(); for (const t of v.towns) { const l = of.get(t.civ), o = { p: R.at(t.cell).normalize(), n: t.cells.length }; if (l) l.push(o); else of.set(t.civ, [o]); }
+    for (const [id, l] of of) { let best = l[0], low = Infinity; for (const a of l) { let d = 0; for (const b of l) d += b.n * a.p.distanceTo(b.p); if (d < low) { low = d; best = a; } } const sum = V(0, 0, 0); let n = 0; for (const b of l) { n += b.n; if (b.p.distanceTo(best.p) < 0.4) sum.addScaledVector(b.p, b.n); } mid.set(id, [sum, n]); }
     for (const [id, [p, n]] of mid) { const c = v.civs[id]; set(`c${id}`, c.name, p.normalize().multiplyScalar(1.03), n, 'civ', HUES[c.hue]); }
     for (const t of v.towns) set(`t${t.id}`, t.name, R.at(t.cell, 0.012), (t.kids + t.adults + t.elders) * (1.1 - t.farm) * (v.civs[t.civ].capital === t.id ? 8 : 1), v.civs[t.civ].capital === t.id ? 'town cap' : 'town');
     for (const [k, l] of this.labels) if (l.kind !== 'force' && !seen.has(k)) { l.e.remove(); this.labels.delete(k); }

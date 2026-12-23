@@ -48,7 +48,7 @@ export function produce(S: Sim, s: Settlement, c: Civ) {
   const m = c.mul, A = s.adults, law = c.laws, land = landOf(S, s), pop = popOf(s);
   s.weather = weather(S, s, c);
   const strict = law[L.NATURE] === 2 ? 0.94 : law[L.NATURE] === 1 ? 0.985 : 1;
-  const base = CELL_FEEDS * land.fert * m.yield * strict * (1 + 0.012 * s.infra) * (1 + S.give(s.id, 0)), K = Math.max(1, 1.6 * base * s.weather);
+  const base = S.feeds * land.fert * m.yield * strict * (1 + 0.012 * s.infra) * (1 + S.give(s.id, 0)), K = Math.max(1, 1.6 * base * s.weather);
   const lp = 2.75 * m.farm * (law[L.LABOUR] === 0 ? 0.97 : law[L.LABOUR] === 2 ? 1.06 : 1), eat = need(s);
 
   // --- farm labour: enough hands for the need, a reserve, and exports when prices are high

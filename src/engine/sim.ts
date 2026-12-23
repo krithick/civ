@@ -6,6 +6,7 @@ import { GOVS, L, LAWS, TECHS, TX, VALUE } from './data.ts';
 import type { Mul } from './data.ts';
 import { demonym, makeLang, placeName } from './names.ts';
 import type { Civ, Command, EventKind, HistoryEvent, Rel, Settlement, State, WorldConfig } from './state.ts';
+import * as nat from './nations.ts';
 import * as eco from './economy.ts';
 import * as soc from './society.ts';
 import * as dip from './diplomacy.ts';
@@ -93,6 +94,7 @@ export class Sim {
     return s;
   }
   private found() {
+    if (this.cfg.land === 'earth') { if (this.cfg.nations) nat.nations(this); else nat.cradles(this); if (this.cfg.play) gm.begin(this); this.evn = 0; this.census(); return; }
     const p = this.planet, n = clamp(Math.round(this.cfg.peoples), 1, 12), at: number[] = [], sc = new Float64Array(p.n);
     for (let i = 0; i < p.n; i++) sc[i] = this.site(i) * (0.85 + 0.3 * unit(this.cfg.seed, 88, i));
     for (let k = 0; k < n; k++) {
@@ -128,7 +130,7 @@ export class Sim {
       id, name, adj: demonym(name), hue, born: st.year, alive: true, end: 0, parent: o.parent, capital: o.capital, lang: o.lang, faith: 0, cult: o.cult, gov: 0, govSince: st.year,
       ruler: { id: -1, name: '', born: 0, since: 0, traits: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], house: -1, houseName: '', gen: 0, num: 1 }, laws: [0, 0, 1, 0, 0, 0, 1], tax: 0.08, budget: [0.3, 0.05, 0.3, 0.1, 0.25],
       treasury: 0, debt: 0, revenue: 0, coin: 1, legit: 0.65, corrupt: 0.03, elite: 0.008, psi: 0.3, stab: 0.8, weary: 0, seat: [0, 0, 0, 0, 0], tech: TECHS.map(() => 0), prog: TECHS.map(() => 0), focus: -1,
-      mul: {} as Record<Mul, number>, era: 0, science: 0, power: [0.2, 0.2, 0.1, 0.4, 0.1], pins: {}, pop: 0, gdp: 0, urban: 0, cells: 0, army: 0, towns: 1, happy: 55, school: 0, gini: 0.25, density: 0.1, wage: 1.4, houses: {}, counts: [], golden: 0, peak: 0,
+      mul: {} as Record<Mul, number>, era: 0, science: 0, power: [0.2, 0.2, 0.1, 0.4, 0.1], pins: {}, pop: 0, gdp: 0, urban: 0, cells: 0, army: 0, towns: 1, happy: 55, school: 0, gini: 0.25, density: 0.1, wage: 1.4, houses: {}, counts: [], golden: 0, peak: 0, ...(this.cfg.nations ? { fleet: 20 } : {}),
     };
     soc.retech(c); st.civs.push(c); if (st.game) st.game.seats[id] = gm.seat(); this.byCiv.push([]); this.relOf.push([]); return c;
   }
@@ -136,6 +138,7 @@ export class Sim {
   newTown(cell: number, c: Civ, pop: number, name: string): Settlement {
     const st = this.st, p = this.planet, id = st.towns.length, used = st.towns.some(t => t.alive && t.name === name);
     const from = st.towns[c.capital];
+    if (this.cfg.land === 'earth' && !this.cfg.nations || this.cfg.nations && st.year > 0) name = nat.cityName(this, cell) ?? name;
     const t: Settlement = {
       id, civ: c.id, cell, name: used ? `New ${name}` : name, born: st.year, alive: true, end: 0, cells: [cell], kids: pop * 0.37, adults: pop * 0.57, elders: pop * 0.06,
       farm: 0.75, dig: 0.06, craft: 0.1, trade: 0.03, learn: 0, arms: 0.004, stock: [pop * 0.6, 0, 0, 0, 0, 0], price: [...VALUE], made: [0, 0, 0, 0, 0, 0], used: [0, 0, 0, 0, 0, 0], net: [0, 0, 0, 0, 0, 0],
@@ -166,6 +169,8 @@ export class Sim {
     }
   }
   /** Width of a cell on the unit globe. */
+  /** What a cell of good land feeds. Today's countries need more from it than the model's own long history does. */
+  get feeds() { return eco.CELL_FEEDS * (this.cfg.nations ? 4 : 1); }
   get cell() { return (0.0425 * 32) / this.cfg.size; }
   toll(i: number, sail: number) { return (this.cost(i, sail) * this.cfg.size) / 32; }
   /** Way for a force: 0 over land, 1 by water between ports, 2 either. */

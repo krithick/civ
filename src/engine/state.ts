@@ -23,8 +23,12 @@ export interface WorldConfig extends PlanetConfig {
   people?: string;
   /** Break the continents into islands, 0 - 1. Absent on older worlds. */
   isles?: number;
-  /** 'one': all land is a single connected continent. Absent on older worlds. */
-  land?: 'one';
+  /** 'one': all land is a single connected continent. 'earth': the real Earth. Absent on older worlds. */
+  land?: 'one' | 'earth';
+  /** On the real Earth: begin with today's countries instead of the first civilizations. */
+  nations?: true;
+  /** Weapons matter: workshops arm soldiers. Absent on older worlds. */
+  arms?: true;
   /** A world with rulers: every civilization is led by a person or an AI. */
   play?: { /** year the thrones open */ start: number };
 }
@@ -61,6 +65,8 @@ export interface Civ {
   power: number[]; pins: Record<string, number>;
   pop: number; gdp: number; urban: number; cells: number; army: number; towns: number; happy: number; school: number; gini: number; density: number; wage: number;
   houses: Record<string, number>; counts: number[]; golden: number; peak: number;
+  /** Among today's countries each ship stands for a convoy this many times as large. */
+  fleet?: number;
 }
 
 export interface Faith { id: number; name: string; born: number; civ: number; parent: number; founder: string; cult: number[]; zeal: number; souls: number; folk: boolean }

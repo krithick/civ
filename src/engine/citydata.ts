@@ -37,9 +37,9 @@ export const CATS: [Cat, string][] = [['homes', 'Homes'], ['food', 'Food'], ['ma
 export interface Bt {
   id: number; key: string; name: string; cat: Cat; size: number; coin: number; mats: Record<string, number>; upkeep: number; work: [number, number] | null; use: Record<string, number>; make: Record<string, number>; tech: string;
   /** ground it needs: water beside it, hill under it, trees around it, a vein of one of `veins` under it */
-  site?: 'water' | 'hill' | 'trees' | 'vein' | 'soil'; veins?: number[]; service?: string; cap?: number; radius?: number; smoke?: number; beauty?: number; needs?: number; gives?: number; store?: number; haul?: number; build: number; note: string;
+  site?: 'water' | 'hill' | 'trees' | 'vein' | 'soil'; veins?: number[]; service?: string; cap?: number; radius?: number; smoke?: number; beauty?: number; needs?: number; gives?: number; store?: number; haul?: number; build: number; note: string; /** weapons made at full output */ arms?: number;
 }
-type Extra = Partial<Pick<Bt, 'site' | 'veins' | 'service' | 'cap' | 'radius' | 'smoke' | 'beauty' | 'needs' | 'gives' | 'store' | 'haul' | 'build'>>;
+type Extra = Partial<Pick<Bt, 'site' | 'veins' | 'service' | 'cap' | 'radius' | 'smoke' | 'beauty' | 'needs' | 'gives' | 'store' | 'haul' | 'build' | 'arms'>>;
 const RAW: Omit<Bt, 'id'>[] = [];
 const b = (key: string, name: string, cat: Cat, size: number, coin: number, mats: Bt['mats'], upkeep: number, work: Bt['work'], use: Bt['use'], make: Bt['make'], tech: string, note: string, x: Extra = {}) => RAW.push({ key, name, cat, size, coin, mats, upkeep, work, use, make, tech, note, build: 2, ...x });
 b('hall', 'Town hall', 'trade', 3, 0, {}, 0, null, {}, {}, '', 'Stores goods. Every road must lead back to it.', { store: 80 });
@@ -88,6 +88,12 @@ b('garden', 'Garden', 'parks', 1, 20, {}, 0.05, null, {}, {}, '', 'Lifts land va
 b('park', 'Park', 'parks', 3, 160, { planks: 2 }, 0.4, null, {}, {}, 'farming', 'Homes around it can grow into finer ones.', { beauty: 2.6, radius: 9 });
 b('statue', 'Statue', 'parks', 1, 150, { stone: 4 }, 0.1, null, {}, {}, 'masonry', 'Small, dear and admired.', { beauty: 2, radius: 7 });
 b('monument', 'Monument', 'parks', 5, 4000, { planks: 30, stone: 80, tools: 12 }, 3, null, {}, {}, 'masonry', 'Takes two years to raise. The whole region remembers it.', { beauty: 7, radius: 20, build: 72 });
+// Added later. They stand at the end so that the numbers of all other buildings stay as they were in older worlds.
+b('armourer', 'Weaponsmith', 'crafts', 2, 220, { planks: 6, stone: 4 }, 1.4, [2, 12], { ore: 0.8, coal: 0.5, planks: 0.4 }, {}, 'copper', 'Spears, swords and shields for your armies.', { smoke: 1, arms: 1 });
+b('foundry', 'Gun foundry', 'crafts', 3, 700, { stone: 14, tools: 6 }, 3, [2, 26], { ore: 1.6, coal: 1.4, tools: 0.3 }, {}, 'gunpowder', 'Casts cannon and muskets. Far more than a smith can make by hand.', { smoke: 2, build: 4, arms: 2.4 });
+b('armsworks', 'Arms factory', 'industry', 4, 2200, { stone: 14, steel: 18, tools: 8 }, 9, [3, 48], { steel: 1.4, machines: 0.5, coal: 0.6 }, {}, 'engine', 'Rifles, shells and vehicles by the trainload.', { smoke: 2.8, build: 6, arms: 6 });
+/** One unit of weapons arms this share of the region around a town. Towns stand for far more people than they show. */
+export const ARMED = 0.00024;
 export const BT: Bt[] = RAW.map((x, id) => ({ ...x, id }));
 export const BI = Object.fromEntries(BT.map(x => [x.key, x.id])) as Record<string, number>;
 for (const x of BT) if (x.tech && TX[x.tech] === undefined) throw new Error(`unknown technology ${x.tech}`);

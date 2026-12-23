@@ -2,6 +2,8 @@
 
 A living world of civilizations, with a city builder inside it. Peoples settle a generated planet, then farm, trade, invent, fight, split and fall for thousands of years.
 
+Play on an invented world, or on **the real Earth**: more than 160 of today's countries inside their borders with their own cities, or the first civilizations where they really arose.
+
 There are three ways in:
 
 - **Rule a civilization.** Lead one people. Every other realm has a ruler too, an AI that trades, allies, blackmails and conquers under the same rules as you.
@@ -30,6 +32,8 @@ npm install && npm run build && npm run serve
 ```
 src/engine/   pure simulation, no DOM, no clock, no Math.random
   planet      geodesic grid, plates, winds and rain, rivers, biomes, deposits. New worlds are one connected continent
+  earth       the real Earth on the grid: land, heights, climate, rivers, straits, ores, borders, cities
+  nations     founds today's countries, or the first civilizations, on that Earth
   economy     climate, farming, extraction, crafts, prices, trade, births and deaths, disease, soil and forest
   society     happiness, power blocs, stress, government, rulers, laws, science, culture, faith
   diplomacy   contact, opinion, treaties, war, conquest, union
@@ -78,6 +82,7 @@ A world made for play carries `state.game`. An order from a person and an order 
 
 - **Treaties need both sides.** You write, they answer. AI rulers weigh opinion, trust, relative strength and who they fear, and tell you which it was. Attack an ally and every court that sees it trusts you less.
 - **War is fought on the map.** Raising soldiers takes them out of the fields and money out of the war chest. Armies march along real paths, cross water only in ships, and besiege towns against their walls and garrison. Fleets off a harbour cut its sea trade.
+- **Weapons.** Workshops in the towns you govern turn ore, coal, planks, tools, steel and machines into weapons for one armoury. New soldiers take from it, armies resting in your towns are re-armed, and a fully armed force fights half as hard again. Other realms keep smiths too, under the same rule.
 - **Regents.** If you fall silent, an AI can mind the realm. It defends and answers letters, and never starts a war in your name.
 
 ## Shared worlds
@@ -91,6 +96,14 @@ Every browser runs the whole simulation. Only orders travel, each stamped with a
 - **Limits.** This is built for people who trust each other. The page cannot stop a modified client from dating its own orders in the past, from reading the whole world state, or, if it may write, from signing for a guest.
 
 `src/ui/net.ts` needs only a small document store and a presence channel, described by the interfaces at its top. On claude.ai the page's own storage provides both. `test/mock-claude.js` shows the smallest stand-in, and a server of your own would implement the same two.
+
+## The real Earth
+
+`scripts/earth.py` turns open data into `src/engine/earthdata.ts`: height, climate, great rivers and countries on a grid of one degree, and 1,200 cities. `src/engine/earth.ts` reads that into cells of any size, then keeps the straits open that a coarse grid would close, keeps apart the coasts it would fuse, and joins Panama and Suez.
+
+What is real: coasts, heights, climate zones, main rivers, larger ore and oil fields, borders, cities, capitals, population, income group. Borders are drawn as the Natural Earth dataset draws them. What is invented: leaders, faiths, languages of names, armies, opinions and everything that happens after the first day. Where the model cannot feed a country as it really is, its fields are made richer or its people fewer.
+
+Sources and licences are in `NOTICE.md`.
 
 ## The models
 

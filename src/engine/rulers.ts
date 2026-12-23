@@ -5,7 +5,7 @@
 import { clamp } from './dmath.ts';
 import { TX } from './data.ts';
 import { popOf } from './economy.ts';
-import { barred, forcesOf, foes, friendly, game, garrison, goHome, handsOn, levyMax, march, menCost, near, obey, power, quality, settle, shipCap, shipCost, trust, wall } from './game.ts';
+import { barred, forcesOf, foes, friendly, game, garrison, goHome, handsOn, levyMax, march, menCost, near, obey, power, powers, quality, settle, shipCap, shipCost, trust, wall } from './game.ts';
 import type { Deal, Force, Offer } from './game.ts';
 import { gap } from './society.ts';
 import type { Sim } from './sim.ts';
@@ -14,14 +14,15 @@ import type { Civ, Settlement } from './state.ts';
 export const STYLES = ['Conqueror', 'Merchant', 'Builder', 'Diplomat', 'Zealot'] as const;
 export function style(S: Sim, c: Civ): number { const t = c.ruler.traits, q = c.cult, s = [t[0] * 1.15 + 0.45 * q[0], 0.42 + 0.5 * q[1] + 0.5 * t[4], 0.35 + 0.6 * t[1] - 0.3 * q[0], 0.18 + 0.8 * t[5] + 0.25 * q[1], t[2] * 0.75 + 0.55 * q[2]]; void S; return s.indexOf(Math.max(...s)); }
 /** Share of the world's armed strength one realm holds. Others start to worry above a third. */
-export function sway(S: Sim, c: Civ): number { let t = 0; for (const o of S.st.civs) if (o.alive) t += power(S, o); return power(S, c) / Math.max(1, t); }
+export function sway(S: Sim, c: Civ, m = powers(S), all = total(S, m)): number { return (c.alive ? m[c.id] : power(S, c)) / Math.max(1, all); }
+function total(S: Sim, m: Float64Array): number { let t = 0; for (const o of S.st.civs) if (o.alive) t += m[o.id]; return t; }
 const others = (S: Sim, c: Civ) => S.rels(c.id).filter(r => r.met).map(r => ({ r, o: S.st.civs[r.a === c.id ? r.b : r.a] })).filter(q => q.o.alive);
 /** The realm this ruler fears most, if any. */
-export function dread(S: Sim, c: Civ): { o: Civ; f: number } | null { let b: { o: Civ; f: number } | null = null; const mine = power(S, c); for (const { r, o } of others(S, c)) { if (r.ally) continue; const f = (power(S, o) / mine) * (r.war ? 1.6 : clamp(0.5 - r.view / 90, 0.05, 1.3)) * (r.border ? 1.2 : 0.7) + (sway(S, o) > 0.33 ? 0.5 : 0); if (!b || f > b.f) b = { o, f }; } return b && b.f > 0.55 ? b : null; }
+export function dread(S: Sim, c: Civ): { o: Civ; f: number } | null { let b: { o: Civ; f: number } | null = null; const m = powers(S), all = total(S, m), mine = c.alive ? m[c.id] : power(S, c); for (const { r, o } of others(S, c)) { if (r.ally) continue; const f = (m[o.id] / mine) * (r.war ? 1.6 : clamp(0.5 - r.view / 90, 0.05, 1.3)) * (r.border ? 1.2 : 0.7) + (sway(S, o, m, all) > 0.33 ? 0.5 : 0); if (!b || f > b.f) b = { o, f }; } return b && b.f > 0.55 ? b : null; }
 
 /** Would this ruler say yes, and why? People see the same answer before they ask. */
 export function judge(S: Sim, c: Civ, from: Civ, kind: Deal, n = 0, about = -1): [boolean, string] {
-  const r = S.rel(c.id, from.id), t = trust(S, c.id, from.id), ratio = power(S, from) / power(S, c), z = style(S, c), kin = 1 - gap(c.cult, from.cult), fear = dread(S, c), my = r.a === c.id ? r.score : -r.score;
+  const r = S.rel(c.id, from.id), t = trust(S, c.id, from.id), ratio = power(S, from) / power(S, c), z = style(S, c), kin = 1 - gap(c.cult, from.cult), fear = kind === 'ally' ? dread(S, c) : null, my = r.a === c.id ? r.score : -r.score;
   if (kind === 'trade') return c.laws[2] === 0 ? [false, 'Their borders are closed to trade.'] : r.view < -20 ? [false, 'They dislike you too much.'] : t < -0.5 ? [false, 'They do not trust your word.'] : [true, 'Both sides would gain.'];
   if (kind === 'ally') {
     const same = others(S, c).find(q => (q.r.war || q.o === fear?.o) && (S.peek(from.id, q.o.id)?.war || (S.peek(from.id, q.o.id)?.view ?? 0) < -15)), n2 = others(S, c).filter(q => q.r.ally).length;

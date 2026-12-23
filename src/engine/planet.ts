@@ -1,5 +1,6 @@
 /** Planet generation: geodesic grid, plates, climate, rivers, biomes, deposits. */
-import { Rng, clamp, fbm, noise, sqrt, unit, hash } from './dmath.ts';
+import { Rng, clamp, fbm, hash, noise, sin, sqrt, unit } from './dmath.ts';
+import { VEINS, lay, near, zone } from './earth.ts';
 
 export interface PlanetConfig {
   seed: number;
@@ -15,8 +16,8 @@ export interface PlanetConfig {
   relief: number;
   /** 0 - 1, breaks land into islands. */
   isles?: number;
-  /** 'one': a single continent, every place on it reachable on foot. Absent on older worlds. */
-  land?: 'one';
+  /** 'one': a single continent, every place on it reachable on foot. 'earth': the real Earth. Absent on older worlds. */
+  land?: 'one' | 'earth';
 }
 
 export const BIOMES = ['Deep ocean', 'Shelf sea', 'Ice', 'Tundra', 'Boreal forest', 'Temperate forest',
@@ -183,6 +184,7 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
     land[i] = h > 0 ? 1 : 0;
     elev[i] = h > 0 ? clamp((h / top) ** 2 * 0.65 + (h / top) * 0.35, 0.004, 1.1) : clamp(h / deep, -1, -0.02);
   }
+  const real = cfg.land === 'earth' ? lay(pos, nbr, n, sin) : null, route = real ? new Float32Array(n) : elev; if (real) for (let i = 0; i < n; i++) { land[i] = real.land[i]; elev[i] = real.elev[i]; stress[i] = clamp(elev[i] * 1.5); route[i] = !land[i] ? elev[i] : real.river[i] ? 0.001 + elev[i] * 0.03 : 0.1 + elev[i]; }
   const coast = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (land[i]) for (let q = 0; q < 6; q++) { const j = nbr[i * 6 + q]; if (j >= 0 && !land[j]) coast[i] = 1; }
 
@@ -222,17 +224,20 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
   const rain = new Float32Array(n);
   for (let i = 0; i < n; i++) rain[i] = clamp(fall[i] * step * 19500 * cfg.wet * (1 + 0.35 * fbm(seed + 42, pos[i * 3] * 3, pos[i * 3 + 1] * 3, pos[i * 3 + 2] * 3, 3)), 8, 4200);
 
+  if (real) for (let i = 0; i < n; i++) if (land[i]) { const [, wet, cold, hot] = zone(real.zone[i]); rain[i] = wet * cfg.wet * (0.9 + 0.2 * unit(seed, 10, i)); temp[i] = clamp(temp[i], cold + cfg.warmth, hot + cfg.warmth); }
+
   // --- rivers: priority flood guarantees every cell drains to the sea
   const down = new Int32Array(n).fill(-1), river = new Float32Array(n), order: number[] = [], seen = new Uint8Array(n), H = new Heap();
-  for (let i = 0; i < n; i++) if (!land[i]) { seen[i] = 1; for (let q = 0; q < 6; q++) { const j = nbr[i * 6 + q]; if (j >= 0 && land[j]) { H.push(elev[i], i); break; } } }
+  for (let i = 0; i < n; i++) if (!land[i]) { seen[i] = 1; for (let q = 0; q < 6; q++) { const j = nbr[i * 6 + q]; if (j >= 0 && land[j]) { H.push(route[i], i); break; } } }
   while (H.size) {
     const i = H.pop(), h = H.last; if (land[i]) order.push(i);
-    for (let q = 0; q < 6; q++) { const j = nbr[i * 6 + q]; if (j < 0 || seen[j]) continue; seen[j] = 1; down[j] = i; H.push(Math.max(h + 1e-5, elev[j]), j); }
+    for (let q = 0; q < 6; q++) { const j = nbr[i * 6 + q]; if (j < 0 || seen[j]) continue; seen[j] = 1; down[j] = i; H.push(Math.max(h + 1e-5, route[j]), j); }
   }
   for (let k = order.length - 1; k >= 0; k--) {
     const i = order[k]; river[i] += Math.max(0, rain[i] - 220 - Math.max(0, temp[i]) * 12) / 1000 / (step * step);
     if (down[i] >= 0 && land[down[i]]) river[down[i]] += river[i];
   }
+  if (real) for (let i = 0; i < n; i++) river[i] = real.river[i] ? Math.max(6, river[i]) : river[i] < 12 ? 0 : river[i];
   for (let i = 0; i < n; i++) if (river[i] < 2.4) river[i] = 0;
 
   // --- biomes, soils, deposits
@@ -248,11 +253,13 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
     else if (dry < 0.34) b = B.DESERT; else if (T < 4.5) b = dry > 0.8 ? B.BOREAL : B.TUNDRA;
     else if (T < 19) b = dry < 0.62 ? B.SCRUB : dry < 1.12 ? B.GRASS : B.TEMPERATE;
     else b = dry < 0.6 ? B.SCRUB : dry < 1.35 ? B.SAVANNA : dry < 1.75 ? B.TEMPERATE : B.RAIN;
+    if (real && b !== B.ALPINE) b = zone(real.zone[i])[0];
     biome[i] = b;
     const slope = clamp(1 - elev[i] * 1.1, 0.12, 1), flood = river[i] > 0 && T > 2 ? clamp(0.24 + river[i] / 70, 0, 0.72) : 0;
     fert[i] = clamp((suit[b] * (0.82 + 0.36 * unit(seed, 7, i)) + flood) * slope + (stress[i] > 0.5 && T > 6 && dry > 0.6 ? 0.1 : 0), 0, 1.4);
     wood[i] = clamp((tree[b] ?? 0) * (0.85 + 0.3 * unit(seed, 8, i)), 0, 1);
     // Geology: metals follow mountain belts, coal and oil follow old basins, spices the wet tropics.
+    if (real) continue;
     const r = unit(seed, 9, i), x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], old = noise(seed + 51, x * 3, y * 3, z * 3), belt = clamp(stress[i] * 1.6 + elev[i] * 0.8);
     const tin = noise(seed + 52, x * 2.2, y * 2.2, z * 2.2) > 0.12;
     if (r < 0.055 * belt + 0.006) dep[i] = D.COPPER; else if (r < 0.1 * belt + 0.009 && tin) dep[i] = D.TIN;
@@ -261,6 +268,7 @@ export function buildPlanet(cfg: PlanetConfig): Planet {
     else if ((b === B.RAIN || b === B.SAVANNA) && r > 0.7 && r < 0.76) dep[i] = D.SPICE;
     else if ((b === B.GRASS || b === B.SCRUB) && r > 0.5 && r < 0.6 && noise(seed + 53, x * 1.5, y * 1.5, z * 1.5) > 0) dep[i] = D.HORSE;
   }
+  if (real) for (const [a, b, d] of VEINS) { const i = near(pos, n, a, b, sin, j => !!land[j] && !dep[j]); if (i >= 0) dep[i] = d; }
   for (let i = 0; i < n; i++) stress[i] = clamp(stress[i]);
   return { n, size: cfg.size, pos, nbr, tri: g.tri, elev, land, temp, rain, biome, river, down, fert, wood, dep, stress, coast };
 }

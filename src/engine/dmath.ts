@@ -55,6 +55,8 @@ export function sin(x: number): number {
 }
 export const cos = (x: number): number => sin(x + PI / 2);
 
+/** Arc tangent from basic arithmetic: shrink the angle twice, then sum the series. */
+export function atan(x: number): number { if (x < 0) return -atan(-x); if (x > 1) return PI / 2 - atan(1 / x); const h = x / (1 + sqrt(1 + x * x)), q = h / (1 + sqrt(1 + h * h)), s = q * q; let t = 0; for (let k = 21; k >= 1; k -= 2) t = 1 / k - s * t; return 4 * q * t; }
 export const clamp = (x: number, lo = 0, hi = 1): number => (x < lo ? lo : x > hi ? hi : x);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** Smooth 0..1 squash centred on `mid`. */

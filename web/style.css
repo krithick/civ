@@ -166,3 +166,4 @@ dialog fieldset{margin-top:16px}dialog fieldset .mini{margin-top:6px}form .main{
 .city #ticker{bottom:166px;left:112px;width:min(460px,calc(100vw - 620px))}.city #ticker li{font-size:15px;line-height:1.3;background:#2a1220d4;border-radius:7px;padding:4px 10px;justify-self:start}
 .news li{display:grid;grid-template-columns:52px 1fr;padding:4px 0;font-size:15px;line-height:1.35}.news time{color:var(--gold);font-weight:700}
 @media (max-width:899px){.city #ticker{display:none!important}.city #mail{top:98px}.city #near span{display:none}}
+#find{width:100%;margin:0 0 10px;min-height:42px}#worlds [hidden]{display:none!important}

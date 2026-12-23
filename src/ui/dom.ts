@@ -4,6 +4,11 @@ export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&
 export const pct = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 export function big(x: number): string { const a = Math.abs(x); return a >= 1e9 ? `${(x / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(x / 1e6).toFixed(a >= 1e8 ? 0 : 1)}M` : a >= 1e3 ? `${(x / 1e3).toFixed(a >= 1e5 ? 0 : 1)}k` : a >= 10 || x === 0 ? x.toFixed(0) : x.toFixed(a >= 1 ? 1 : 2); }
 export const yr = (y: number) => y.toLocaleString('en-US');
+/** The calendar year of a world's year 0. Zero for invented worlds, which count from their own beginning. */
+let epoch = 0;
+export const setEpoch = (y: number) => { epoch = y; };
+export const when = (y: number) => (epoch ? String(y + epoch) : yr(y));
+export const EARTH = 2025;
 
 /** Make `el` match `html` while keeping nodes, so focus, scroll and open menus survive live updates. */
 export function patch(el: Element, html: string) { const t = document.createElement('template'); t.innerHTML = html; kids(el, t.content); }
@@ -38,6 +43,6 @@ export function lineChart(id: string, w: number, h: number, xs: number[], lines:
 /** One delegated listener gives every chart a crosshair and tooltip. */
 export function chartHover(root: HTMLElement, tip: HTMLElement) {
   const off = () => { tip.hidden = true; root.querySelectorAll('.hair').forEach(h => { h.setAttribute('x1', '-9'); h.setAttribute('x2', '-9'); }); };
-  root.addEventListener('pointermove', e => { const s = (e.target as Element).closest?.('svg[data-chart]') as SVGSVGElement | null, c = s && charts.get(s.dataset.chart!); if (!s || !c) { off(); return; } const b = s.getBoundingClientRect(), px = ((e.clientX - b.left) / b.width) * s.viewBox.baseVal.width; let i = 0, bd = 1e9; c.xs.forEach((v, k) => { const d = Math.abs(c.x(v) - px); if (d < bd) { bd = d; i = k; } }); const h = s.querySelector('.hair')!, x = c.x(c.xs[i]).toFixed(1); h.setAttribute('x1', x); h.setAttribute('x2', x); tip.innerHTML = `<b>Year ${yr(c.xs[i])}</b>${c.lines.filter(l => l.ys[i] !== null && l.ys[i] !== undefined).map(l => `<span><i style="background:${l.color}"></i>${esc(l.name)} <b>${esc(c.fmt(l.ys[i]!))}</b></span>`).join('')}`; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, e.clientX - w - 14 < 8 ? e.clientX + 14 : e.clientX - w - 14))}px`; tip.style.top = `${Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, e.clientY - 20))}px`; });
+  root.addEventListener('pointermove', e => { const s = (e.target as Element).closest?.('svg[data-chart]') as SVGSVGElement | null, c = s && charts.get(s.dataset.chart!); if (!s || !c) { off(); return; } const b = s.getBoundingClientRect(), px = ((e.clientX - b.left) / b.width) * s.viewBox.baseVal.width; let i = 0, bd = 1e9; c.xs.forEach((v, k) => { const d = Math.abs(c.x(v) - px); if (d < bd) { bd = d; i = k; } }); const h = s.querySelector('.hair')!, x = c.x(c.xs[i]).toFixed(1); h.setAttribute('x1', x); h.setAttribute('x2', x); tip.innerHTML = `<b>Year ${when(c.xs[i])}</b>${c.lines.filter(l => l.ys[i] !== null && l.ys[i] !== undefined).map(l => `<span><i style="background:${l.color}"></i>${esc(l.name)} <b>${esc(c.fmt(l.ys[i]!))}</b></span>`).join('')}`; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, e.clientX - w - 14 < 8 ? e.clientX + 14 : e.clientX - w - 14))}px`; tip.style.top = `${Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, e.clientY - 20))}px`; });
   root.addEventListener('pointerleave', off);
 }

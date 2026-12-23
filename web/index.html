@@ -45,6 +45,7 @@
 <dialog id="worlds" aria-labelledby="wt">
   <button id="shut" class="x" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <h2 id="wt">Worlds</h2>
+  <div class="card city"><h4>The real Earth, today</h4><p>Lead any of 160 countries inside their real borders, with their real cities. Leaders and events are invented.</p><div class="acts"><button id="q-earth" type="button" class="main">Play the real Earth</button></div><p class="hint">Map: Natural Earth. Heights: Terrain Tiles by Mapzen on AWS, from ETOPO1, GMTED2010 and SRTM. Climate: Kottek and Rubel.</p></div>
   <div class="cols">
     <form id="new">
       <h3>Make a world</h3>
@@ -52,17 +53,18 @@
         <label><input type="radio" name="mode" value="rule" checked><span><b>Rule a civilization</b>Lead one people among AI rulers who trade, ally and conquer.</span></label>
         <label id="m-shared"><input type="radio" name="mode" value="shared"><span><b>Share a world</b>Other players take thrones beside you. AIs lead the rest.</span></label>
         <label><input type="radio" name="mode" value="sandbox"><span><b>Watch as architect</b>Stand above it all. Change anything, branch history.</span></label></fieldset>
-      <div class="pair" id="playset"><label>Thrones open<select id="f-start" name="start"><option value="1">At the dawn of farming</option><option value="560" selected>In the bronze age</option><option value="950">In the classical age</option><option value="1450">In the middle ages</option></select></label><label id="tempo-l" hidden>One year lasts<select id="f-tempo" name="tempo"><option value="20">20 seconds</option><option value="10" selected>10 seconds</option><option value="5">5 seconds</option></select></label></div>
+      <div class="pair" id="playset"><label id="start-l">Thrones open<select id="f-start" name="start"><option value="1">At the dawn of farming</option><option value="560" selected>In the bronze age</option><option value="950">In the classical age</option><option value="1450">In the middle ages</option></select></label><label id="tempo-l" hidden>One year lasts<select id="f-tempo" name="tempo"><option value="20">20 seconds</option><option value="10" selected>10 seconds</option><option value="5">5 seconds</option></select></label></div>
       <canvas id="pre" width="400" height="200" role="img" aria-label="Preview map of the new planet"></canvas>
       <div class="pair"><label>Name<input id="f-name" name="name" maxlength="40" value="New world" autocomplete="off"></label><label>Seed<span class="with"><input id="f-seed" name="seed" maxlength="40" value="42" autocomplete="off"><button id="dice" type="button">Shuffle</button></span></label></div>
       <fieldset><legend>Planet</legend>
-        <label class="mini">Land<select id="f-land" name="land"><option value="one" selected>One connected continent</option><option value="several">Several continents</option><option value="mixed">Continents and islands</option><option value="isles">Mostly islands</option></select></label>
-        <div class="slide"><label for="f-ocean">Ocean</label><input id="f-ocean" name="ocean" type="range" min="45" max="88" value="68"><output></output></div>
-        <div class="slide"><label for="f-warmth">Climate</label><input id="f-warmth" name="warmth" type="range" min="-10" max="10" value="0" data-unit="deg"><output></output></div>
-        <div class="slide"><label for="f-wet">Rainfall</label><input id="f-wet" name="wet" type="range" min="50" max="170" value="100"><output></output></div>
-        <div class="slide"><label for="f-relief">Mountains</label><input id="f-relief" name="relief" type="range" min="30" max="220" value="100"><output></output></div>
+        <label class="mini">Land<select id="f-land" name="land"><option value="one" selected>One connected continent</option><option value="earth">The real Earth</option><option value="several">Several continents</option><option value="mixed">Continents and islands</option><option value="isles">Mostly islands</option></select></label>
+        <label class="mini" id="who-l" hidden>Peoples<select id="f-who" name="who"><option value="now" selected>Today’s countries</option><option value="then">The first civilizations</option></select></label>
+        <div class="slide" data-made><label for="f-ocean">Ocean</label><input id="f-ocean" name="ocean" type="range" min="45" max="88" value="68"><output></output></div>
+        <div class="slide" data-made><label for="f-warmth">Climate</label><input id="f-warmth" name="warmth" type="range" min="-10" max="10" value="0" data-unit="deg"><output></output></div>
+        <div class="slide" data-made><label for="f-wet">Rainfall</label><input id="f-wet" name="wet" type="range" min="50" max="170" value="100"><output></output></div>
+        <div class="slide" data-made><label for="f-relief">Mountains</label><input id="f-relief" name="relief" type="range" min="30" max="220" value="100"><output></output></div>
         <label class="mini">Detail<select id="f-size" name="size"><option value="24">Small, 5,762 cells</option><option value="32" selected>Standard, 10,242 cells</option><option value="42">Large, 17,642 cells</option></select></label></fieldset>
-      <fieldset><legend>First peoples</legend>
+      <fieldset data-past><legend>First peoples</legend>
         <div class="slide"><label for="f-peoples">Peoples</label><input id="f-peoples" name="peoples" type="range" min="1" max="12" value="6" data-unit="n"><output></output></div>
         <div class="slide"><label for="f-founders">Founders each</label><input id="f-founders" name="founders" type="range" min="100" max="3000" step="100" value="400" data-unit="n"><output></output></div>
         <div class="pair"><label>First people<input id="f-people" name="people" maxlength="24" placeholder="Named for you" autocomplete="off"></label><label>Their character<select id="f-culture" name="culture"><option value="mixed">Left to chance</option><option value="traders">Sea traders</option><option value="warriors">Warriors</option><option value="priests">Temple builders</option><option value="inventors">Inventors</option><option value="commune">Equals</option></select></label></div></fieldset>
