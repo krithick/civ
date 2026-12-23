@@ -8,7 +8,7 @@ There are three ways in:
 - **Share a world.** Other people take thrones beside you in the same running world. AIs lead the rest.
 - **Watch as architect.** Stand above it all: rewind, intervene, or branch history and compare two timelines side by side.
 
-In each of them you can step into a town and build it tile by tile.
+In each of them you can step into a town and build it tile by tile. The town stands in the same world: its roads lead to real neighbours, and you can keep zooming out until the streets become the globe.
 
 ## Run it
 
@@ -41,6 +41,7 @@ src/engine/   pure simulation, no DOM, no clock, no Math.random
   steward     rule-based planner: lays out standing towns, builds while you are away, plays the balance tests
   timeline    snapshots, rewind, fork, luck ensembles, save codes
 src/ui/       worker host, Three.js globe, Histomap timeline, the screens
+  country     the land around a governed town, drawn from the planet and the state of the world
   net         shared worlds: who is here, what time it is, whose order came when
 src/lab/      headless runs
 ```
@@ -68,6 +69,7 @@ A governed town adds `state.gov` to the world. It runs 36 ticks inside each worl
 - **Chains.** 21 goods and 46 kinds of building, for example farm, mill, bakery, or ore and coal to steel to machines to electronics.
 - **Classes.** Settlers, commoners, artisans, burghers, engineers, citizens. Each eats more goods, needs more services and supplies its own kind of worker, so you cannot upgrade everyone.
 - **Streets.** Everything must connect to the town hall. Services reach along streets, carts lose time to distance and jams, smoke lowers land value, fire spreads.
+- **No edge.** The street map is one cell of the planet. `src/ui/country.ts` draws the cells around it from the same data: coast, rivers, hills, how much forest is left, borders, neighbouring towns at their true bearing, caravans on the real roads, ships on the real lanes, armies where they really stand. A test checks that the land outside starts exactly where the streets end. Beyond the first cell distances are drawn at about half scale, so neighbours are in sight.
 - **One rule book.** The page previews a placement with the engine's own functions, so a preview cannot disagree with the result.
 
 ## Rulers
@@ -112,4 +114,4 @@ The constants were tuned by hand until eras, population and income looked roughl
 
 ## Not built yet
 
-Sound, bridges, rotating buildings by hand, individual families (only ruling houses are tracked by name), ships you can see inside a town's harbour, an authoritative server, and calibration against historical data.
+Sound, bridges, rotating buildings by hand, individual families (only ruling houses are tracked by name), an authoritative server, and calibration against historical data.

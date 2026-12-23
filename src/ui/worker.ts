@@ -35,7 +35,8 @@ export interface View {
   events: HistoryEvent[]; evFrom: number; series: { from: number; years: number[]; world: number[][]; civ: Record<number, { from: number; rows: number[][] }> }; mark?: string;
 }
 /** One moment of a governed town, with what the build tools need to judge a site. */
-export interface CityView { year: number; head: number; sub: number; city: City; town: Settlement; civ: Civ; deps: number[]; routes: number; tariff: number; prices: { buy: number; sell: number }[]; cap: number; grant: number; lanes: Lane[]; towns: { id: number; name: string }[]; faith: string; view: View | null }
+export interface CityView { year: number; head: number; sub: number; city: City; town: Settlement; civ: Civ; deps: number[]; routes: number; tariff: number; prices: { buy: number; sell: number }[]; cap: number; grant: number; lanes: Lane[]; towns: { id: number; name: string }[]; faith: string; view: View | null;
+  /** Other governed towns nearby, with their buildings. Sent once a year, null in between. */ near: { id: number; rev: number; b: [t: number, x: number, y: number, k: number, site: number][]; road: number[] }[] | null; forces: Force[]; offers: Offer[] }
 export type Ask =
   | { m: 'new'; cfg: WorldConfig; cmds: Command[] } | { m: 'load'; code: string } | { m: 'adopt'; seed: Seed }
   | { m: 'go'; year: number; tick?: number; me?: number; pick: Pick; ev: number; rows: number; ms: number; mark?: boolean } | { m: 'insert'; cmds: Command[] } | { m: 'live'; on: boolean } | { m: 'command'; cmds: Command[] }
@@ -43,6 +44,7 @@ export type Ask =
   | { m: 'fork'; year: number; cmds: Command[] } | { m: 'planet'; cfg: PlanetConfig } | { m: 'luck'; seed: Seed; a: Command[]; b: Command[]; years: number; rep: number; focus: number };
 export type Answer = { m: 'ready'; planet: Planet; cfg: WorldConfig; cmds: Command[]; year: number; mark: string; start: number; sub: number } | { m: 'city'; at: CityView | null } | { m: 'view'; view: View } | { m: 'seed'; seed: Seed } | { m: 'planet'; planet: Planet } | { m: 'luck'; rep: number; a: Outcome; b: Outcome } | { m: 'done'; cmds: Command[] } | { m: 'inserted'; ev: number; rows: number; back: number } | { m: 'error'; text: string };
 
+const sqrt = Math.sqrt;
 /** The same handler serves a Worker and, if workers are unavailable, the main thread. */
 export function makeHost() {
   let t: Timeline | null = null;
@@ -86,7 +88,9 @@ export function makeHost() {
       case 'city': {
         const T = t!; if (q.tick !== undefined) T.runTo(q.tick, q.ms); else T.ticks(q.n, q.ms); // zero ticks still carries out orders that are due, such as founding the town in a fresh branch
         const S = T.sim, st = S.st, c = S.cityOf(q.town), w = st.year !== q.seen ? view(S, T, { m: 'go', year: st.year, me: q.me, pick: q.pick, ev: q.ev, rows: q.rows, ms: 0 }) : null; if (!c || !st.towns[q.town].alive) return { m: 'city', at: null };
-        const s = st.towns[q.town], m = market(S, c); return { m: 'city', at: { year: st.year, head: T.head, sub: st.gov!.sub, city: c, town: s, civ: st.civs[s.civ], deps: regionDeposits(S, s), routes: m.routes, tariff: m.tariff, prices: c.stock.map((_, g) => priceOf(S, c, g)), cap: stores(S, c), grant: grantSize(S, c), lanes: st.gov!.lanes, towns: st.gov!.cities.map(x => ({ id: x.town, name: st.towns[x.town].name })), faith: st.faiths[s.faith].name, view: w } };
+        const s = st.towns[q.town], m = market(S, c), P = S.planet.pos, close = 9.5 * 1.1 * sqrt(12.566 / S.planet.n), far = (a: number, b: number) => sqrt((P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2);
+        const near = w ? st.gov!.cities.filter(x => x.town !== q.town && st.towns[x.town].alive && far(st.towns[x.town].cell, s.cell) < close).map(x => ({ id: x.town, rev: x.rev, b: x.b.map(b => [b.t, b.x, b.y, b.k, b.c > 0 ? 1 : 0] as [number, number, number, number, number]), road: [...x.road.keys()].filter(i => x.road[i]) })) : null;
+        return { m: 'city', at: { near, forces: st.game?.forces ?? [], offers: st.game?.offers ?? [], year: st.year, head: T.head, sub: st.gov!.sub, city: c, town: s, civ: st.civs[s.civ], deps: regionDeposits(S, s), routes: m.routes, tariff: m.tariff, prices: c.stock.map((_, g) => priceOf(S, c, g)), cap: stores(S, c), grant: grantSize(S, c), lanes: st.gov!.lanes, towns: st.gov!.cities.map(x => ({ id: x.town, name: st.towns[x.town].name })), faith: st.faiths[s.faith].name, view: w } };
       }
       case 'fork': return { m: 'seed', seed: t!.seed(q.year, q.cmds) };
       case 'planet': return { m: 'planet', planet: buildPlanet(q.cfg) };

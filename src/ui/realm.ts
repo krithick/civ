@@ -6,7 +6,8 @@ import type { GameView, View } from './worker.ts';
 import { ERAS, GOVS } from '../engine/data.ts';
 import { PARTS } from '../engine/game.ts';
 import { STYLES } from '../engine/rulers.ts';
-import { TICKS } from '../engine/citydata.ts';
+import type { Neighbour } from './country.ts';
+import { popOf } from '../engine/economy.ts';
 import { HUES } from './globe.ts';
 import { bar, big, esc, icon, pct, swing, yr } from './dom.ts';
 
@@ -50,11 +51,15 @@ function letter(v: View, o: { id: number; from: number; kind: Deal; n: number; a
   return `<div class="card letter">${dot(c)}<b>${esc(c.name)}</b> ${text}<div class="acts">${act(yes, `answer:${o.id}:1`, 'main')}${act(no, `answer:${o.id}:0`)}<span class="hint">Lapses in ${Math.max(1, 6 - (v.year - o.y))} years</span></div></div>`;
 }
 
-export function diplomacy(a: App, t: TL): string {
-  const v = t.view!, g = v.game!, me = v.civs[a.me]; if (!me?.alive) return thrones(a, t); const rels = v.rels.filter(r => r.a === a.me || r.b === a.me).map(r => ({ r, o: v.civs[r.a === a.me ? r.b : r.a] })).filter(q => q.o.alive).sort((x, y) => x.r.view - y.r.view), sel = rels.find(q => q.o.id === a.pick.civ), mine = g.might[a.me] || 1;
-  const head = sel ? (() => { const { r, o } = sel, m = g.mind, ratio = g.might[o.id] / mine; return `<div class="card"><h4>${dot(o)}${esc(o.name)}</h4><p>${GOVS[o.gov].name} under ${esc(o.ruler.name)}, ${holder(a, g, o.id)}. ${g.seats[o.id]?.p ? '' : `At heart a ${STYLES[g.styles[o.id]].toLowerCase()}.`}</p>${swing('Opinion of you', r.view / 100, r.view.toFixed(0))}${bar('Their strength', ratio / 2.5, `${ratio.toFixed(1)} of yours`, ratio > 1.3 ? 'var(--hot)' : 'var(--gold)')}
+/** One neighbour, what they think, and what can be asked of them. */
+function court(a: App, t: TL, r: View['rels'][number], o: Civ): string {
+  const v = t.view!, g = v.game!, m = a.pick.civ === o.id ? g.mind : null, ratio = g.might[o.id] / (g.might[a.me] || 1); return `<div class="card"><h4>${dot(o)}${esc(o.name)}</h4><p>${GOVS[o.gov].name} under ${esc(o.ruler.name)}, ${holder(a, g, o.id)}. ${g.seats[o.id]?.p ? '' : `At heart a ${STYLES[g.styles[o.id]].toLowerCase()}.`}</p>${swing('Opinion of you', r.view / 100, r.view.toFixed(0))}${bar('Their strength', ratio / 2.5, `${ratio.toFixed(1)} of yours`, ratio > 1.3 ? 'var(--hot)' : 'var(--gold)')}
     ${m ? DEALS.filter(([k]) => m[k].open).map(([k, n]) => `<div class="deal">${act(n, `offer:${o.id}:${k}`)}<span class="${m[k].ok ? 'cool' : 'hint'}">${g.seats[o.id]?.p ? 'It is their choice.' : `${m[k].ok ? 'Likely' : 'Unlikely'}. ${esc(m[k].why)}`}</span></div>`).join('') : ''}
-    <div class="acts">${act('Send a gift', `present:${o.id}:0.25`)}${r.ally || r.trade ? act('End treaties', `break:${o.id}`) : ''}${r.war ? '' : act('Declare war', `declare:${o.id}`, 'danger')}${a.ai && !g.seats[o.id]?.p ? act(`Hear from ${esc(o.ruler.name.split(' ')[0])}`, 'ai:ruler') : ''}</div>${r.war ? `<p class="hot">At war since ${yr(r.war)}, over ${esc(r.cause)}.</p>` : r.ally ? `<p class="cool">Allies since ${yr(r.ally)}. If either is attacked, the other is called to fight.</p>` : ''}${r.ally ? '<p class="hint">Attacking an ally breaks your word, and every court will remember.</p>' : ''}</div>`; })() : `<p class="lede">${rels.length ? 'Choose a neighbour to write to them.' : `${esc(me.name)} has not met anyone yet. Trade routes and ships find other peoples.`}</p>`;
+    <div class="acts">${act('Send a gift', `present:${o.id}:0.25`)}${r.ally || r.trade ? act('End treaties', `break:${o.id}`) : ''}${r.war ? '' : act('Declare war', `declare:${o.id}`, 'danger')}${a.ai && !g.seats[o.id]?.p ? act(`Hear from ${esc(o.ruler.name.split(' ')[0])}`, 'ai:ruler') : ''}</div>${r.war ? `<p class="hot">At war since ${yr(r.war)}, over ${esc(r.cause)}.</p>` : r.ally ? `<p class="cool">Allies since ${yr(r.ally)}. If either is attacked, the other is called to fight.</p>` : ''}${r.ally ? '<p class="hint">Attacking an ally breaks your word, and every court will remember.</p>' : ''}</div>`;
+}
+export function diplomacy(a: App, t: TL): string {
+  const v = t.view!, g = v.game!, me = v.civs[a.me]; if (!me?.alive) return thrones(a, t); const rels = v.rels.filter(r => r.a === a.me || r.b === a.me).map(r => ({ r, o: v.civs[r.a === a.me ? r.b : r.a] })).filter(q => q.o.alive).sort((x, y) => x.r.view - y.r.view), sel = rels.find(q => q.o.id === a.pick.civ);
+  const head = sel ? court(a, t, sel.r, sel.o) : `<p class="lede">${rels.length ? 'Choose a neighbour to write to them.' : `${esc(me.name)} has not met anyone yet. Trade routes and ships find other peoples.`}</p>`;
   return `${g.offers.filter(o => o.to === a.me).map(o => letter(v, o)).join('')}${head}${h('Known peoples', 'coldest first')}${rels.map(({ r, o }) => `<button type="button" class="pickbar ${o.id === a.pick.civ ? 'on' : ''}" data-act="meet:${o.id}">${swing(`${dot(o)}${esc(o.name)}`, r.view / 100, r.war ? 'at war' : r.ally ? 'ally' : r.trade ? 'trade pact' : r.view.toFixed(0))}</button>`).join('')}`;
 }
 
@@ -68,4 +73,14 @@ export function war(a: App, t: TL): string {
 }
 /** Shown over the map when letters wait. */
 export const postbag = (a: App, v: View): string => { const n = v.game && a.me >= 0 ? v.game.offers.filter(o => o.to === a.me).length : 0; return n ? `${icon('letter')}${n} letter${n > 1 ? 's' : ''} for you` : ''; };
-void TICKS;
+
+/** The world as seen from inside a town: letters, news, neighbours, armies. */
+export function around(a: App, t: TL, home: { id: number; civ: number }, near: Neighbour[], sel: number, news: { y: number; txt: string }[]): string {
+  const v = t.view!, g = v.game, me = v.civs[home.civ], of = (id: number) => v.towns.find(x => x.id === id), bond = (c: number) => { if (c === me.id) return 'your people'; const r = v.rels.find(q => (q.a === c && q.b === me.id) || (q.b === c && q.a === me.id)); return !r ? 'not met yet' : r.war ? 'at war with you' : r.ally ? 'ally' : r.trade ? 'trade partner' : r.view < -25 ? 'hostile' : 'at peace'; };
+  const mail = g ? g.offers.filter(o => o.to === a.me) : [], s = of(sel), c = s ? v.civs[s.civ] : null, n = near.find(o => o.id === sel), rel = c ? v.rels.find(q => (q.a === c.id && q.b === me.id) || (q.b === c.id && q.a === me.id)) : null, may = s && (g ? s.civ === a.me : true), route = s ? v.routes.find(r => (r.a === s.id && r.b === home.id) || (r.b === s.id && r.a === home.id)) : null, hosts = (g?.forces ?? []).map(f => ({ f, d: near.find(o => of(o.id)?.cell === f.cell) })).filter(q => q.f.civ === me.id || q.d);
+  const card = s && c && n ? `<div class="card near"><h4>${dot(c)}${esc(s.name)}</h4><p>${s.civ === me.id ? `One of ${esc(me.name)}’s own towns` : `A town of ${esc(c.name)}, ${bond(c.id)}`}, ${n.way} of here. ${big(popOf(s))} people.${route ? ` A ${route.sea ? 'sea lane' : 'road'} joins it to this town.` : ''}</p><div class="acts">${may ? act(v.cities.includes(s.id) ? 'Go there' : 'Go there and govern it', `enter:${s.id}:1`, 'main') : ''}${act(`Back to ${esc(of(home.id)?.name ?? 'town')}`, 'nearby:-1')}</div></div>${g && c.id !== a.me && rel ? court(a, t, rel, c) : ''}` : '';
+  return `${mail.length ? h('Letters for you') + mail.map(o => letter(v, o)).join('') : ''}${card}
+  ${h('Neighbours', 'nearest first')}${near.length ? `<ol class="rank">${near.slice(0, 14).map(o => { const q = of(o.id); if (!q) return ''; const k = v.civs[q.civ]; return `<li><button type="button" data-act="nearby:${q.id}" class="${q.id === sel ? 'on' : ''}">${dot(k)}<b>${esc(q.name)}</b><span class="${bond(k.id) === 'at war with you' ? 'hot' : ''}">${k.id === me.id ? 'your people' : `${esc(k.name)}, ${bond(k.id)}`}, ${o.way}</span><em>${big(popOf(q))}</em></button></li>`; }).join('')}</ol>` : '<p class="hint">Nobody lives within sight of this town yet.</p>'}
+  ${hosts.length ? `${h('Armies and fleets')}${hosts.slice(0, 8).map(({ f }) => `<button type="button" class="unit" data-act="host:${f.id}"><b>${f.civ === me.id ? '' : `${esc(v.civs[f.civ].name)}: `}${esc(f.name)}</b><span>${sizeOf(f)}</span><small>${doing(v, f)}</small></button>`).join('')}` : ''}
+  ${news.length ? `${h('News')}<ol class="news">${news.map(e => `<li><time>${yr(e.y)}</time>${esc(e.txt)}</li>`).join('')}</ol>` : ''}${g ? company(a, t) : ''}`;
+}

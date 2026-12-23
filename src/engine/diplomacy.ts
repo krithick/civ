@@ -117,7 +117,7 @@ export function capture(S: Sim, t: Settlement, from: Settlement, w: Civ, l: Civ,
   }
   const cap = l.capital === t.id;
   if (cap) { const n = left.reduce((x, s) => (popOf(s) > popOf(x) ? s : x)); l.capital = n.id; l.legit = clamp(l.legit - 0.2); l.psi += 0.2; }
-  if (cap || was > 1e5 || S.u(83, t.id) < 0.25) S.log('war', cap ? 4 : 2, [w.id, l.id], t.id, cap ? `${w.name} storms ${t.name}, capital of ${l.name}. The court flees to ${st.towns[l.capital].name}.` : `${w.name} takes ${t.name} from ${l.name}, marching from ${from.name}.`, [['Population taken', S.num(was)], ['Walls', pct(t.walls / 0.4)], ['Force ratio', `${(might(S, w) / Math.max(1, might(S, l))).toFixed(1)} to 1`]], `war:${Math.min(w.id, l.id)}:${Math.max(w.id, l.id)}`);
+  if (cap || was > 1e5 || S.u(83, t.id) < 0.25) S.log('war', cap ? 4 : 2, [w.id, l.id], t.id, cap ? `${w.name} storms ${t.name}, capital of ${l.name}. The court flees to ${st.towns[l.capital].name}.` : `${w.name} takes ${t.name} from ${l.name}${from.id === t.id ? '' : `, marching from ${from.name}`}.`, [['Population taken', S.num(was)], ['Walls', pct(t.walls / 0.4)], ['Force ratio', `${(might(S, w) / Math.max(1, might(S, l))).toFixed(1)} to 1`]], `war:${Math.min(w.id, l.id)}:${Math.max(w.id, l.id)}`);
   aggregate(S, l, left); aggregate(S, w, S.townsOf(w.id));
 }
 export { B, GOVS, exp, sqrt, crown };
