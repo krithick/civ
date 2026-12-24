@@ -1,6 +1,6 @@
 /** A guided start: one small step at a time, in the player's own country and the same shared world.
  *  Nothing here changes a rule. Each step looks at how things stand, and steps that make no sense for this country wait or stand aside. */
-import { TECHS, TX } from '../engine/data.ts';
+import { ERAS, TECHS, TX } from '../engine/data.ts';
 import { D } from '../engine/planet.ts';
 import { RES } from '../engine/supply.ts';
 import { BI, BT } from '../engine/citydata.ts';
@@ -16,7 +16,7 @@ export interface Guide { on: boolean; past: string[]; did: string[]; now: string
 export const fresh = (): Guide => ({ on: true, past: [], did: [], now: '', homes: -1 });
 /** Where the ring goes: the first of these that can be seen. A selector, a place on the globe, or free ground in the town. */
 export type Aim = string | { cell: number } | { plot: [number, number] };
-export interface Ctx { a: App; playing: boolean; /** free ground for a home in the town on screen */ plot?: [number, number] | null; /** the place the ring goes to is in plain sight */ seen?: boolean; /** a finger rather than a mouse */ touch?: boolean }
+export interface Ctx { a: App; playing: boolean; /** free ground for a home in the town on screen */ plot?: [number, number] | null; /** the place the ring goes to is in plain sight */ seen?: boolean; /** a finger rather than a mouse */ touch?: boolean; /** seconds a year takes at the present speed */ secs?: number }
 export interface Step {
   key: string; title(c: Ctx): string; say(c: Ctx): string; done(c: Ctx): boolean; aim?(c: Ctx): Aim[];
   /** false while it makes no sense for this country */ fits?(c: Ctx): boolean;
@@ -48,7 +48,7 @@ export function throne(v: View): Civ | null {
 /** What scholars could take up now, the cheapest first. */
 export function study(v: View, c: Civ): number {
   const own = new Set<number>(); for (const t of v.towns) if (t.civ === c.id) for (const i of t.cells) if (v.dep[i] !== D.NONE) own.add(v.dep[i]);
-  const l = TECHS.filter(q => !c.tech[q.id] && q.id !== c.focus && q.pre.every(p => c.tech[p]) && q.need.every(d => own.has(d))).sort((x, y) => x.cost * (1 - (c.prog[x.id] ?? 0) / x.cost) - y.cost * (1 - (c.prog[y.id] ?? 0) / y.cost)); return l[0]?.id ?? -1;
+  const l = TECHS.filter(q => !c.tech[q.id] && (!v.game?.me?.goals || q.era <= c.era) && q.id !== c.focus && q.pre.every(p => c.tech[p]) && q.need.every(d => own.has(d))).sort((x, y) => x.cost * (1 - (c.prog[x.id] ?? 0) / x.cost) - y.cost * (1 - (c.prog[y.id] ?? 0) / y.cost)); return l[0]?.id ?? -1;
 }
 /** An army at home and a place to send it over its own or unclaimed land: the next town if there is one that way, else open country.
  *  A click beside a town counts as the town itself, so open country must lie at least two steps from the town it belongs to. */
@@ -71,7 +71,7 @@ export const STEPS: Step[] = [
     go: c => { const o = throne(view(c)); return o ? [`Lead ${esc(o.name)}`, `claim:${o.id}`] : null; }, aim: c => ['#find', `#body .rank [data-act="claim:${throne(view(c))?.id}"]`] },
   { key: 'attack', urgent: true, read: true, fits: c => !c.a.city && wars(c).length > 0 && c.a.guide.past.includes('town'), title: c => `At war with ${esc(wars(c)[0]?.name ?? '')}`, say: () => 'An army inside a town makes it far harder to take. Under War you can bring yours home, and under Diplomacy you can ask for peace. Rulers grow tired of wars that go nowhere.', done: () => false,
     go: c => (on(c, 'war') ? null : ['Open War', 'screen:war']), aim: () => ['#rail [data-act="screen:war"]'] },
-  { key: 'play', fits: c => !c.a.net, title: () => 'Let time run', say: c => `Nothing moves until you press play. Slow is a good pace for now. ${c.touch ? 'Press it again' : 'Press the space bar'} to pause whenever you want to think.`, done: c => c.playing, aim: () => ['#play'] },
+  { key: 'play', fits: c => !c.a.net, title: () => 'Let time run', say: c => `Nothing moves until you press play. ${c.secs ? `A year takes about ${Math.round(c.secs)} seconds at this speed, and time stops by itself when something needs you. ` : ''}${c.touch ? 'Press it again' : 'Press the space bar'} to pause whenever you want to think.`, done: c => c.playing, aim: () => ['#play'] },
   { key: 'tax', title: () => 'Fill the war chest', say: c => `Taxes pay for soldiers, ships and gifts. Move the tax slider: ${Math.round(me(c).tax * 100)}% now. More tax brings more money, but your people grow unhappy.`, done: c => did(c, 'tax', 'budget'),
     go: c => (on(c, 'economy') && mine(c) ? null : ['Open Economy', 'screen:economy']), aim: () => ['#tax', '#rail [data-act="screen:economy"]'] },
   { key: 'town', fits: c => !!capital(c), title: () => 'Step into your capital', say: c => `You can govern any of your towns street by street. Start with ${name(capital(c))}.${c.a.net ? '' : ' The world outside waits while you look around.'}`, done: c => !!c.a.city?.v,
@@ -79,6 +79,10 @@ export const STEPS: Step[] = [
   { key: 'homes', fits: c => !!capital(c) && (!c.a.city?.v || !lacking(c.a.city.v.city, BT[HOUSE])), title: () => 'Build some homes', say: c => (!c.a.city ? 'Homes bring people, and people work and pay taxes. Go back into your town to build one.' : c.a.city.armed === HOUSE ? `Now click ${c.plot ? 'the ringed ground' : 'free ground'} beside the street. Drag to place a whole row.` : 'Homes bring people, and people work and pay taxes. Choose Homes.'), done: c => did(c, 'city:h') && !!c.a.city && homes(c) > c.a.guide.homes,
     go: c => (c.a.city ? null : ['Back to the town', `enter:${capital(c).id}:1`]), aim: c => (c.a.city?.armed === HOUSE ? (c.plot ? [{ plot: c.plot }] : []) : ['#t-house', '#rail [data-act="cat:homes"]']) },
   { key: 'back', fits: c => !!c.a.city, title: () => 'Rise above the town', say: c => `Your town is part of the world. ${c.touch ? 'Pinch' : 'Scroll'} out and keep going: the fields and neighbours come into view, and then the whole globe.`, done: c => !c.a.city, go: () => ['World map', 'leave'], aim: () => ['#back'] },
+  { key: 'age', read: true, fits: c => !!view(c).game!.me?.goals?.length, title: c => `Your goal: the ${ERAS[me(c).era + 1]?.toLowerCase()} age`, say: () => 'Every people starts in the stone age. Learn, grow and settle to earn the next one: it opens new buildings, soldiers and laws. Your next goal always stands at the top of the map.', done: () => false,
+    go: c => (on(c, 'ages') ? null : ['See the ages', 'screen:ages']), aim: c => (on(c, 'ages') ? [] : ['#quest', '#rail [data-act="screen:ages"]']) },
+  { key: 'settle', fits: c => { const g = view(c).game!.me; return !!g?.goals?.some(q => q.key === 'towns' && q.have < q.want) && !!g.haven && g.haven.bill <= me(c).treasury; }, title: () => 'Found another town', say: c => `More towns mean more people and more land, and the next age asks for them. ${c.a.tool?.kind === 'colony' ? 'Click the ringed land, and settlers set out.' : 'Your settlers have found a good place.'}`, done: c => did(c, 'colony'),
+    go: c => (c.a.tool?.kind === 'colony' ? null : ['Send settlers', 'found']), aim: c => (c.a.tool?.kind === 'colony' ? [{ cell: view(c).game!.me!.haven!.cell }] : []) },
   { key: 'study', fits: c => study(view(c), me(c)) >= 0, title: () => 'Choose what to study', say: c => { const t = TECHS[study(view(c), me(c))]; return `Scholars find things sooner when you point the way. <b>${t?.name ?? ''}</b> is within reach. Choose it, then set them to work.`; }, done: c => did(c, 'research'),
     go: c => (on(c, 'technology') && mine(c) ? null : ['Open Technology', 'screen:technology']), aim: c => ['#body [data-act^="research:"]', `#body [data-act="tech:${study(view(c), me(c))}"]`, '#rail [data-act="screen:technology"]'] },
   { key: 'mail', fits: c => mail(c) > 0, title: c => (mail(c) > 1 ? 'Letters for you' : 'A letter for you'), say: () => 'Other rulers write when they want something. Accept or decline. A letter you ignore lapses after a few years.', done: c => did(c, 'answer', 'answers'),
@@ -91,7 +95,7 @@ export const STEPS: Step[] = [
     go: c => (on(c, 'war') ? null : ['Open War', 'screen:war']), aim: () => ['#body [data-act^="raise:"]', '#rail [data-act="screen:war"]'] },
   { key: 'march', fits: c => !!run(c), title: () => 'Command your army', say: c => { const e = run(c)!; return c.a.force === e.f.id ? `Now click ${e.town ? `${name(e.town)} on the map` : 'the ringed place on the map'}, and the ${esc(e.f.name)} will march there.${still(c)}` : `Choose the ${name(e.f)} from your forces, then a place to send it. Armies guard your towns, or take those of an enemy.`; }, done: c => did(c, 'march'),
     go: c => { const e = run(c)!; return c.a.force === e.f.id ? (c.seen ? null : ['Show me where', `look:${e.cell}`]) : on(c, 'war') ? null : ['Open War', 'screen:war']; }, aim: c => { const e = run(c)!; return c.a.force === e.f.id ? [{ cell: e.cell }] : [`#body [data-act="force:${e.f.id}"]`, '#rail [data-act="screen:war"]']; } },
-  { key: 'end', read: true, title: () => 'The world is yours', say: c => `You know how to rule: money, towns, friends and armies. Next you could settle empty land under War, take a rival’s town, or climb the standing of nations. Where will you lead ${name(me(c))}?`, done: () => false },
+  { key: 'end', read: true, title: () => 'The world is yours', say: c => (view(c).game!.me?.goals?.length ? `You know how to rule: money, towns, friends and armies. The ${ERAS[me(c).era + 1].toLowerCase()} age comes next, and others are after it too. Will ${name(me(c))} be first?` : `You know how to rule: money, towns, friends and armies. Next you could settle empty land under War, take a rival’s town, or climb the standing of nations. Where will you lead ${name(me(c))}?`), done: () => false },
 ];
 const BY = new Map(STEPS.map(s => [s.key, s]));
 const fits = (s: Step, c: Ctx) => s.key === 'throne' || (c.a.me >= 0 && !!me(c)?.alive && (s.fits?.(c) ?? true));

@@ -33,6 +33,8 @@ export interface WorldConfig extends PlanetConfig {
   units?: true;
   /** Horses, iron, coal and oil must be owned, bought or taken. Absent on older worlds. */
   supply?: true;
+  /** Ages are earned: every people starts alike and each next age must be entered. Absent on older worlds. */
+  ages?: true;
   /** A world with rulers: every civilization is led by a person or an AI. */
   play?: { /** year the thrones open */ start: number };
 }

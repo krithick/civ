@@ -1,4 +1,5 @@
 /** Happiness, politics, leaders, laws, science, culture and faith. */
+import { HASTE } from './ages.ts';
 import { clamp, exp, log, pow, sqrt, unit } from './dmath.ts';
 import { D } from './planet.ts';
 import { CULTURE, ERAS, GOVS, L, LAWS, POWERS, TECHS, TX, MULS } from './data.ts';
@@ -52,12 +53,13 @@ export function aggregate(S: Sim, c: Civ, ts: Settlement[]) {
   for (let k = 0; k < 6; k++) c.cult[k] += (cu[k] / q - c.cult[k]) * 0.2;
 }
 
-export function retech(c: Civ) {
+/** Work out what knowledge gives. Where ages are earned, knowledge alone does not bring one. */
+export function retech(c: Civ, earned = false) {
   const m = c.mul; for (const k of MULS) m[k] = k === 'sail' ? 0 : 1; m.yield = 0.03;
   let era = 0; const n = new Array(ERAS.length).fill(0), all = new Array(ERAS.length).fill(0);
   for (const t of TECHS) { all[t.era]++; if (!c.tech[t.id]) continue; n[t.era]++; for (const k of MULS) { const v = t.fx[k]; if (v) k === 'sail' ? (m[k] += v) : (m[k] *= 1 + v); } }
   for (let e = 1; e < ERAS.length; e++) if (n[e] >= all[e] * 0.4) era = e;
-  const was = c.era; c.era = era; return era > was;
+  if (earned) return false; const was = c.era; c.era = era; return era > was;
 }
 
 /** Can this people get hold of a raw material, at home or from a trading partner? */
@@ -71,6 +73,7 @@ export function access(S: Sim, c: Civ, dep: number): boolean {
 export function science(S: Sim, c: Civ) {
   const st = S.st, g = S.gov(c), inv = c.cult[5];
   c.science = S.cfg.pace * 0.047 * pow(c.pop, 0.3) * c.mul.sci * g.sci * (0.62 + 1.5 * c.school) * (0.8 + 0.5 * c.urban) * (1 + 0.35 * inv) * (0.85 + 0.3 * c.ruler.traits[3]) * (0.8 + 0.3 * c.stab);
+  if (S.cfg.ages) c.science *= HASTE[c.era];
   if (S.st.gov) for (const q of S.st.gov.cities) if (S.st.towns[q.town].civ === c.id) c.science *= 1 + q.give[6];
   const know = S.rels(c.id).filter(r => r.met && !r.war).map(r => st.civs[r.a === c.id ? r.b : r.a]).filter(o => o.alive);
   const spread = (t: number) => { let k = 0; for (const o of know) k += o.tech[t]; return know.length ? k / know.length : 0; };
@@ -79,7 +82,7 @@ export function science(S: Sim, c: Civ) {
     const war = S.atWar(c.id) ? 2.2 : 1, coast = S.townsOf(c.id).filter(s => s.coastal).length / Math.max(1, c.towns), sick = S.townsOf(c.id).some(s => s.plague > 0.1) ? 2.5 : 1;
     let best = -1, bw = -1;
     for (const t of TECHS) {
-      if (c.tech[t.id] || !t.pre.every(p => c.tech[p]) || S.blocked(`tech:${c.id}:${t.id}`) || !t.need.every(d => access(S, c, d))) continue;
+      if (c.tech[t.id] || (S.cfg.ages && t.era > c.era) || !t.pre.every(p => c.tech[p]) || S.blocked(`tech:${c.id}:${t.id}`) || !t.need.every(d => access(S, c, d))) continue;
       const tag = { food: 0.6 + 1.8 * c.density, war: war * (0.8 + 0.6 * c.cult[0]), sea: 0.25 + 1.3 * coast, health: 0.8 * sick, state: 1, mind: 1 + 0.5 * inv, craft: 1.1 }[t.tag];
       const w = Math.max(0.05, tag) * (1 + 3 * spread(t.id)) / pow(t.cost, 0.45) * (0.35 + S.u(20, c.id, t.id)) * (t.key === 'farming' ? 3 : 1);
       if (w > bw) { bw = w; best = t.id; }
@@ -95,7 +98,7 @@ export function science(S: Sim, c: Civ) {
 
 export function learn(S: Sim, c: Civ, id: number, sp = 0, contacts = 0) {
   const t = TECHS[id], st = S.st; c.tech[id] = 1; c.prog[id] = t.cost; c.focus = -1;
-  const first = !st.civs.some(o => o.id !== c.id && o.tech[id]), up = retech(c), cap = st.towns[c.capital];
+  const first = !st.civs.some(o => o.id !== c.id && o.tech[id]), up = retech(c, !!S.cfg.ages), cap = st.towns[c.capital];
   if (!cap) return;
   if (first) st.world.techs++;
   const why: [string, string][] = [['Research effort', `${c.science.toFixed(1)} a year against a cost of ${Math.round(t.cost)}`], ['Literacy', pct(c.school)], ['Known to neighbours', contacts ? `${pct(sp)} of ${contacts} peoples in contact` : 'no contact with others']];
@@ -214,7 +217,7 @@ function civilWar(S: Sim, c: Civ, why: [string, string][]): boolean {
 export function split(S: Sim, c: Civ, ts: Settlement[], txt: string, why: [string, string][], w: number, key: string): Civ {
   const st = S.st, seat = ts.reduce((a, b) => (popOf(b) > popOf(a) ? b : a)), name = seat.name;
   const n = S.newCiv({ name, capital: seat.id, lang: S.childLang(c.lang), cult: seat.cult.map((v, k) => clamp(v + (S.u(38, seat.id, k) - 0.5) * 0.5, -1, 1)), parent: c.id });
-  n.tech = [...c.tech]; n.prog = [...c.prog]; n.gov = c.gov; n.laws = [...c.laws]; n.faith = seat.faith; n.budget = [...c.budget]; n.tax = c.tax * 0.8; n.elite = c.elite * 0.7; n.legit = 0.66; n.coin = 1; n.power = [...c.power]; n.seat = [...c.seat]; retech(n);
+  n.tech = [...c.tech]; n.prog = [...c.prog]; n.gov = c.gov; n.laws = [...c.laws]; n.faith = seat.faith; n.budget = [...c.budget]; n.tax = c.tax * 0.8; n.elite = c.elite * 0.7; n.legit = 0.66; n.coin = 1; n.power = [...c.power]; n.seat = [...c.seat]; if (S.cfg.ages) n.era = c.era; retech(n, !!S.cfg.ages);
   for (const s of ts) { s.civ = n.id; s.unrest *= 0.3; s.conquered = 0; s.lang = s === seat ? n.lang : s.lang; }
   S.dirty(); aggregate(S, n, S.townsOf(n.id)); if (S.townsOf(c.id).length) aggregate(S, c, S.townsOf(c.id));
   crown(S, n, true, true);

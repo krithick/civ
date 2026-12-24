@@ -2,6 +2,7 @@
  * AI rulers. They see what any player sees and act through the same orders. Their character comes from the
  * ruler's traits and the people's culture, so a new reign can change a country's course.
  */
+import { ready } from './ages.ts';
 import { clamp } from './dmath.ts';
 import { TX } from './data.ts';
 import { popOf } from './economy.ts';
@@ -64,6 +65,7 @@ export function reign(S: Sim, c: Civ) {
   arm(S, c, at.map(q => q.o), fear?.f ?? 0, say); command(S, c, at.map(q => q.o));
   // --- plant flags on empty shores
   if (!at.length && c.treasury > c.gdp * 0.05 && c.pop > 2e4 && S.u(328, c.id) < (z === 2 || z === 1 ? 0.12 : 0.06)) { const cap = S.townsOf(c.id)[S.h(329, c.id) % c.towns], range = 0.2 + 0.09 * c.mul.sail; let bc = -1, bv = 1.05; for (let q = 0; q < 160; q++) { const i = S.h(330, c.id, q) % S.planet.n; if (!S.planet.land[i] || st.owner[i] >= 0 || S.dist(i, cap.cell) > range) continue; const v = S.site(i) + (S.planet.coast[i] ? 0.15 : 0); if (v > bv && !S.live().some(w => S.dist(w.cell, i) < S.cell * 2.6)) { bv = v; bc = i; } } if (bc >= 0) say(['colony', bc]); }
+  if (S.cfg.ages && S.u(333, c.id) < 0.4 && ready(S, c)) say(['advance']);
   if (minding) g.seats[c.id].last = last; // a regent's orders do not count as the player's return
 }
 

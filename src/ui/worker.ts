@@ -1,5 +1,8 @@
 /// <reference lib="webworker" />
 /** Runs one timeline off the main thread. The page asks for a year; this answers with a view of it. */
+import { goals } from '../engine/ages.ts';
+import type { Goal } from '../engine/ages.ts';
+import { haven } from '../engine/game.ts';
 import type { Deal4 } from '../engine/supply.ts';
 import { Timeline, decode, replicate } from '../engine/timeline.ts';
 import type { Outcome, Seed } from '../engine/timeline.ts';
@@ -24,7 +27,7 @@ export interface TownDetail { id: number; moods: [string, number][]; land: { fer
 /** The state of play, with this player's own means and what others would answer. */
 export interface GameView {
   seats: Seat[]; forces: Force[]; offers: Offer[]; score: number[][]; closed: number[]; deals?: Deal4[]; styles: number[]; might: number[]; marks: [number, string][]; replies: { p: string; n: number; why: string }[];
-  me: { civ: number; levy: Record<number, number>; per1000: number; ship: number; cap: number; bill: number; fear: number } | null;
+  me: { civ: number; levy: Record<number, number>; per1000: number; ship: number; cap: number; bill: number; fear: number; /** what the next age takes, where ages are earned */ goals: Goal[] | null; /** good land for the next town, and the price of settling it */ haven: { cell: number; bill: number } | null } | null;
   /** what the chosen civilization would say to each proposal: possible, likely, reason */
   mind: Record<Deal, { ok: boolean; why: string; open: boolean }> | null;
 }
@@ -60,10 +63,11 @@ export function makeHost() {
     jobs[6] = Math.max(0, 1 - jobs.reduce((a, b) => a + b, 0));
     return { id, moods: [...sum], stress: stress(S, c), suits: GOVS.map((_, g) => suits(S, c, g)), might: might(S, c), land: { wood: Math.min(1, wood / cells), soil: soil / cells, dep: [...dep].sort((a, b) => a - b) }, goods, jobs, faiths: [...fa].sort((a, b) => b[1] - a[1]), langs: [...la].sort((a, b) => b[1] - a[1]), ages };
   };
+  let kept: { key: string; at: ReturnType<typeof haven> } = { key: '', at: null }; const shore = (S: Sim, c: Civ) => { const key = `${c.id}.${S.st.year}.${c.towns}`; if (kept.key !== key) kept = { key, at: haven(S, c) }; return kept.at; };
   const play = (S: Sim, T: Timeline, me = -1, them = -1): GameView | null => {
     const g = S.st.game; if (!g) return null; const c = S.st.civs[me], o = S.st.civs[them], levy: Record<number, number> = {}; if (c?.alive) for (const t of S.townsOf(me)) levy[t.id] = levyMax(S, t); let mind: GameView['mind'] = null;
     if (c?.alive && o?.alive && c !== o && S.peek(me, them)?.met) { const r = S.rel(me, them), one = (k: Deal) => { const b = barred(S, c, o, r, k), [ok, why] = judge(S, o, c, k, k === 'tribute' ? 0.05 : 0); return { ok, why: b ?? why, open: !b }; }; mind = { trade: one('trade'), ally: one('ally'), peace: one('peace'), tribute: one('tribute'), call: { ok: false, why: '', open: false } }; }
-    const replies = S.replies.splice(0); return { seats: g.seats, forces: g.forces, offers: g.offers, score: g.score, closed: g.closed, deals: g.deals, styles: S.st.civs.map(q => (q.alive ? style(S, q) : 0)), might: S.st.civs.map(q => (q.alive ? power(S, q) : 0)), marks: [...T.marks], replies, me: c?.alive ? { civ: me, levy, per1000: menCost(c, 1000), ship: shipCost(c, 1), cap: shipCap(c), bill: g.forces.reduce((a, f) => a + (f.civ === me ? keep(c, f) : 0), 0), fear: dread(S, c)?.o.id ?? -1 } : null, mind };
+    const replies = S.replies.splice(0); return { seats: g.seats, forces: g.forces, offers: g.offers, score: g.score, closed: g.closed, deals: g.deals, styles: S.st.civs.map(q => (q.alive ? style(S, q) : 0)), might: S.st.civs.map(q => (q.alive ? power(S, q) : 0)), marks: [...T.marks], replies, me: c?.alive ? { civ: me, levy, per1000: menCost(c, 1000), ship: shipCost(c, 1), cap: shipCap(c), bill: g.forces.reduce((a, f) => a + (f.civ === me ? keep(c, f) : 0), 0), fear: dread(S, c)?.o.id ?? -1, goals: S.cfg.ages ? goals(S, c) : null, haven: S.cfg.ages && c.towns < 12 ? shore(S, c) : null } : null, mind };
   };
   const view = (S: Sim, T: Timeline, a: Extract<Ask, { m: 'go' }>): View => {
     const st = S.st, tn = st.towns[a.pick.town], ser = T.series, civ: View['series']['civ'] = {};

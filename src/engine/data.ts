@@ -5,7 +5,7 @@ export const G = { FOOD: 0, TIMBER: 1, METAL: 2, FUEL: 3, WARES: 4, LUX: 5 };
 /** Reference value of one unit, measured in one person's food for a year. */
 export const VALUE = [1, 0.3, 2.2, 0.5, 2.4, 6];
 
-export const ERAS = ['Foraging', 'Neolithic', 'Bronze', 'Classical', 'Medieval', 'Early modern', 'Industrial', 'Modern', 'Information'] as const;
+export const ERAS = ['Foraging', 'Stone', 'Bronze', 'Classical', 'Medieval', 'Early modern', 'Industrial', 'Modern', 'Information'] as const;
 
 /** Multipliers a technology can raise. `sail` is a level, everything else compounds. */
 export type Mul = 'yield' | 'farm' | 'craft' | 'mine' | 'med' | 'mil' | 'trade' | 'sci' | 'admin' | 'build' | 'energy' | 'sail';

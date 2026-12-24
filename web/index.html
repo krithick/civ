@@ -26,6 +26,7 @@
 <nav id="rail" aria-label="Screens"></nav>
 <div id="goal" class="card"></div>
 <section id="guide" aria-label="Guide" aria-live="polite" hidden></section><i id="ring" aria-hidden="true" hidden></i>
+<button id="quest" type="button" hidden></button>
 <button id="mail" type="button" hidden></button>
 <ol id="ticker" aria-label="Recent events"></ol>
 <div id="zoom"><button id="spinl" type="button" aria-label="Turn left">↺</button><button id="spinr" type="button" aria-label="Turn right">↻</button><button id="zin" type="button" aria-label="Zoom in">+</button><button id="zout" type="button" aria-label="Zoom out">−</button></div>
@@ -46,7 +47,7 @@
 <dialog id="worlds" aria-labelledby="wt">
   <button id="shut" class="x" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <h2 id="wt">Worlds</h2>
-  <div class="card city"><h4>The real Earth, today</h4><p>Lead any of 160 countries inside their real borders, with their real cities. Leaders and events are invented.</p><div class="acts"><button id="q-earth" type="button" class="main">Play the real Earth</button></div><p class="hint">Map: Natural Earth. Heights: Terrain Tiles by Mapzen on AWS, from ETOPO1, GMTED2010 and SRTM. Climate: Kottek and Rubel.</p></div>
+  <div class="card city"><h4>The real Earth</h4><p>Start in the stone age as Egypt, Sumer, Hellas or another early people, and earn every age. Or lead any of 160 countries of today, inside their real borders. Leaders and events are invented.</p><div class="acts"><button id="q-dawn" type="button" class="main">Start in the stone age</button><button id="q-earth" type="button">Play today’s countries</button></div><p class="hint">Map: Natural Earth. Heights: Terrain Tiles by Mapzen on AWS, from ETOPO1, GMTED2010 and SRTM. Climate: Kottek and Rubel.</p></div>
   <div class="cols">
     <form id="new">
       <h3>Make a world</h3>
@@ -54,7 +55,7 @@
         <label><input type="radio" name="mode" value="rule" checked><span><b>Rule a civilization</b>Lead one people among AI rulers who trade, ally and conquer.</span></label>
         <label id="m-shared"><input type="radio" name="mode" value="shared"><span><b>Share a world</b>Other players take thrones beside you. AIs lead the rest.</span></label>
         <label><input type="radio" name="mode" value="sandbox"><span><b>Watch as architect</b>Stand above it all. Change anything, branch history.</span></label></fieldset>
-      <div class="pair" id="playset"><label id="start-l">Thrones open<select id="f-start" name="start"><option value="1">At the dawn of farming</option><option value="560" selected>In the bronze age</option><option value="950">In the classical age</option><option value="1450">In the middle ages</option></select></label><label id="tempo-l" hidden>One year lasts<select id="f-tempo" name="tempo"><option value="20">20 seconds</option><option value="10" selected>10 seconds</option><option value="5">5 seconds</option></select></label></div>
+      <div class="pair" id="playset"><label id="start-l">Begin<select id="f-start" name="start"><optgroup label="Earn each age yourself"><option value="ages" selected>In the stone age</option></optgroup><optgroup label="Ages come by themselves"><option value="1">At the dawn of farming</option><option value="560">In the bronze age</option><option value="950">In the classical age</option><option value="1450">In the middle ages</option></optgroup></select></label><label id="tempo-l" hidden>One year lasts<select id="f-tempo" name="tempo"><option value="20">20 seconds</option><option value="10" selected>10 seconds</option><option value="5">5 seconds</option></select></label></div>
       <canvas id="pre" width="400" height="200" role="img" aria-label="Preview map of the new planet"></canvas>
       <div class="pair"><label>Name<input id="f-name" name="name" maxlength="40" value="New world" autocomplete="off"></label><label>Seed<span class="with"><input id="f-seed" name="seed" maxlength="40" value="42" autocomplete="off"><button id="dice" type="button">Shuffle</button></span></label></div>
       <fieldset><legend>Planet</legend>
@@ -67,7 +68,7 @@
         <label class="mini">Detail<select id="f-size" name="size"><option value="24">Small, 5,762 cells</option><option value="32" selected>Standard, 10,242 cells</option><option value="42">Large, 17,642 cells</option></select></label></fieldset>
       <fieldset data-past><legend>First peoples</legend>
         <div class="slide"><label for="f-peoples">Peoples</label><input id="f-peoples" name="peoples" type="range" min="1" max="12" value="6" data-unit="n"><output></output></div>
-        <div class="slide"><label for="f-founders">Founders each</label><input id="f-founders" name="founders" type="range" min="100" max="3000" step="100" value="400" data-unit="n"><output></output></div>
+        <div class="slide" id="founders-l"><label for="f-founders">Founders each</label><input id="f-founders" name="founders" type="range" min="100" max="3000" step="100" value="400" data-unit="n"><output></output></div>
         <div class="pair"><label>First people<input id="f-people" name="people" maxlength="24" placeholder="Named for you" autocomplete="off"></label><label>Their character<select id="f-culture" name="culture"><option value="mixed">Left to chance</option><option value="traders">Sea traders</option><option value="warriors">Warriors</option><option value="priests">Temple builders</option><option value="inventors">Inventors</option><option value="commune">Equals</option></select></label></div></fieldset>
       <fieldset><legend>Rules of history</legend>
         <div class="slide"><label for="f-pace">Discovery</label><input id="f-pace" name="pace" type="range" min="40" max="300" step="10" value="100"><output></output></div>

@@ -1,6 +1,6 @@
 {
   "name": "civilization-architect",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Deterministic civilization simulator: a shared TypeScript engine, a 3D browser client and a headless lab.",
