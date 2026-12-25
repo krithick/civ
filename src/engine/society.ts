@@ -70,6 +70,12 @@ export function access(S: Sim, c: Civ, dep: number): boolean {
   return false;
 }
 
+/** Years until each discovery at the present pace, -1 for what cannot be studied now. The same sum as in `science`. */
+export function outlook(S: Sim, c: Civ): number[] {
+  const st = S.st, know = S.rels(c.id).filter(r => r.met && !r.war).map(r => st.civs[r.a === c.id ? r.b : r.a]).filter(o => o.alive), openness = (0.6 + 0.5 * c.cult[1]) * (c.laws[L.TRADE] === 0 ? 0.35 : c.laws[L.TRADE] === 2 ? 1.25 : 1);
+  return TECHS.map(t => { if (c.tech[t.id] || (S.cfg.ages && t.era > c.era) || !t.pre.every(p => c.tech[p]) || !t.need.every(d => access(S, c, d))) return -1; let k = 0; for (const o of know) k += o.tech[t.id]; const sp = know.length ? k / know.length : 0; return Math.max(1, Math.ceil((t.cost - c.prog[t.id]) / Math.max(1e-9, c.science * (1 + 4.5 * sp * Math.max(0.1, openness))))); });
+}
+
 export function science(S: Sim, c: Civ) {
   const st = S.st, g = S.gov(c), inv = c.cult[5];
   c.science = S.cfg.pace * 0.047 * pow(c.pop, 0.3) * c.mul.sci * g.sci * (0.62 + 1.5 * c.school) * (0.8 + 0.5 * c.urban) * (1 + 0.35 * inv) * (0.85 + 0.3 * c.ruler.traits[3]) * (0.8 + 0.3 * c.stab);

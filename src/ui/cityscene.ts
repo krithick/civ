@@ -167,6 +167,9 @@ export class CityScene {
     const free = new Set(at.map(q => idx(q[0], q[1]))), rank = new Map(at.map(q => [q, (q[0] - cx) ** 2 + (q[1] - cy) ** 2 + 400 * [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => !free.has(idx(q[0] + x, q[1] + y))).length])); at.sort((a, b) => rank.get(a)! - rank.get(b)!); this.spare = { key, at: at.slice(0, 80) }; return this.spare.at;
   }
   private spare: { key: string; at: [number, number][] } = { key: '', at: [] };
+  /** The middle of the free part of the view, and a press there: build what is in hand, or look at what stands there. */
+  centre(): [number, number] { return [(this.w - this.pad.r) / 2, this.h / 2]; }
+  press() { const i = this.tile(...this.centre()); if (i < 0) return; if (this.tool.k === 'none') { const k = this.L!.occ[i]; this.onPick(k >= 0 ? this.v!.city.b[k] : null); return; } this.hover = i; this.from = -1; this.commit(); this.mark(); }
   screen(x: number, y: number): [number, number] { this.aim(); const p = V(x + 0.5, this.lift(x, y) + 0.1, y + 0.5).project(this.cam); return [(p.x * 0.5 + 0.5) * this.w, (0.5 - p.y * 0.5) * this.h]; }
 
   resize(w: number, h: number) { this.w = w; this.h = h; }

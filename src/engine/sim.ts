@@ -14,6 +14,7 @@ import * as cty from './city.ts';
 import type { City } from './city.ts';
 import { TICKS } from './citydata.ts';
 import * as gm from './game.ts';
+import type { Tale } from './game.ts';
 
 export const ENGINE_VERSION = 1;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -21,6 +22,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 export class Sim {
   cfg: WorldConfig; planet: Planet; st: State; out: HistoryEvent[] = [];
   /** Refused orders, for the page to explain. Not part of the state. */
+  /** rounds of battle that a person's soldiers fought, until someone reads them. Not part of the world */ tales: Tale[] = [];
   replies: { p: string; n: number; why: string }[] = [];
   // Derived caches, rebuilt from state whenever it changes hands. Never part of a save.
   private byCiv: Settlement[][] = []; private alive: Settlement[] = []; private relOf: Rel[][] = []; private pair: (Rel | undefined)[][] = []; private key = 0;

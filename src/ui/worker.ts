@@ -1,6 +1,9 @@
 /// <reference lib="webworker" />
 /** Runs one timeline off the main thread. The page asks for a year; this answers with a view of it. */
-import { goals } from '../engine/ages.ts';
+import { balance, eta, threats } from '../engine/game.ts';
+import type { Tale, Threat } from '../engine/game.ts';
+import { outlook } from '../engine/society.ts';
+import { goals, ready } from '../engine/ages.ts';
 import type { Goal } from '../engine/ages.ts';
 import { haven } from '../engine/game.ts';
 import type { Deal4 } from '../engine/supply.ts';
@@ -26,8 +29,8 @@ export interface CivDetail { id: number; moods: [string, number][]; stress: { ma
 export interface TownDetail { id: number; moods: [string, number][]; land: { fert: number; wood: number; dep: number[] }; lang: string }
 /** The state of play, with this player's own means and what others would answer. */
 export interface GameView {
-  seats: Seat[]; forces: Force[]; offers: Offer[]; score: number[][]; closed: number[]; deals?: Deal4[]; styles: number[]; might: number[]; marks: [number, string][]; replies: { p: string; n: number; why: string }[];
-  me: { civ: number; levy: Record<number, number>; per1000: number; ship: number; cap: number; bill: number; fear: number; /** what the next age takes, where ages are earned */ goals: Goal[] | null; /** good land for the next town, and the price of settling it */ haven: { cell: number; bill: number } | null } | null;
+  seats: Seat[]; forces: Force[]; offers: Offer[]; score: number[][]; closed: number[]; deals?: Deal4[]; styles: number[]; might: number[]; marks: [number, string][]; /** rounds of battle since the last look */ tales: Tale[]; replies: { p: string; n: number; why: string }[];
+  me: { civ: number; levy: Record<number, number>; per1000: number; ship: number; cap: number; bill: number; fear: number; /** what the next age takes, where ages are earned */ goals: Goal[] | null; /** the rules would let it begin now. Towns are counted when a year turns */ ready: boolean; /** good land for the next town, and the price of settling it */ haven: { cell: number; bill: number } | null; /** what the war chest gains in a year */ net: number; /** years to each discovery, -1 if it cannot be studied now */ years: number[]; /** enemy armies on their way */ threats: Threat[]; /** ticks until each marching force of mine arrives */ eta: Record<number, number> } | null;
   /** what the chosen civilization would say to each proposal: possible, likely, reason */
   mind: Record<Deal, { ok: boolean; why: string; open: boolean }> | null;
 }
@@ -67,7 +70,7 @@ export function makeHost() {
   const play = (S: Sim, T: Timeline, me = -1, them = -1): GameView | null => {
     const g = S.st.game; if (!g) return null; const c = S.st.civs[me], o = S.st.civs[them], levy: Record<number, number> = {}; if (c?.alive) for (const t of S.townsOf(me)) levy[t.id] = levyMax(S, t); let mind: GameView['mind'] = null;
     if (c?.alive && o?.alive && c !== o && S.peek(me, them)?.met) { const r = S.rel(me, them), one = (k: Deal) => { const b = barred(S, c, o, r, k), [ok, why] = judge(S, o, c, k, k === 'tribute' ? 0.05 : 0); return { ok, why: b ?? why, open: !b }; }; mind = { trade: one('trade'), ally: one('ally'), peace: one('peace'), tribute: one('tribute'), call: { ok: false, why: '', open: false } }; }
-    const replies = S.replies.splice(0); return { seats: g.seats, forces: g.forces, offers: g.offers, score: g.score, closed: g.closed, deals: g.deals, styles: S.st.civs.map(q => (q.alive ? style(S, q) : 0)), might: S.st.civs.map(q => (q.alive ? power(S, q) : 0)), marks: [...T.marks], replies, me: c?.alive ? { civ: me, levy, per1000: menCost(c, 1000), ship: shipCost(c, 1), cap: shipCap(c), bill: g.forces.reduce((a, f) => a + (f.civ === me ? keep(c, f) : 0), 0), fear: dread(S, c)?.o.id ?? -1, goals: S.cfg.ages ? goals(S, c) : null, haven: S.cfg.ages && c.towns < 12 ? shore(S, c) : null } : null, mind };
+    const replies = S.replies.splice(0), tales = S.tales.splice(0).filter(q => q.a === me || q.b === me); return { tales, seats: g.seats, forces: g.forces, offers: g.offers, score: g.score, closed: g.closed, deals: g.deals, styles: S.st.civs.map(q => (q.alive ? style(S, q) : 0)), might: S.st.civs.map(q => (q.alive ? power(S, q) : 0)), marks: [...T.marks], replies, me: c?.alive ? { civ: me, levy, per1000: menCost(c, 1000), ship: shipCost(c, 1), cap: shipCap(c), bill: g.forces.reduce((a, f) => a + (f.civ === me ? keep(c, f) : 0), 0), fear: dread(S, c)?.o.id ?? -1, goals: S.cfg.ages ? goals(S, c).map(q => (q.key === 'towns' ? { ...q, have: S.townsOf(me).length } : q)) : null, ready: !!S.cfg.ages && ready(S, c), haven: S.cfg.ages && c.towns < 12 ? shore(S, c) : null, net: balance(S, c), years: outlook(S, c), threats: threats(S, me), eta: Object.fromEntries(g.forces.filter(f => f.civ === me && f.path.length).map(f => [f.id, eta(S, f)])) } : null, mind };
   };
   const view = (S: Sim, T: Timeline, a: Extract<Ask, { m: 'go' }>): View => {
     const st = S.st, tn = st.towns[a.pick.town], ser = T.series, civ: View['series']['civ'] = {};

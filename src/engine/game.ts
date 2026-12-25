@@ -1,6 +1,6 @@
 /**
  * The shared game. Every civilization has a ruler, a person or an AI, and both act only through obey().
- * An order that its author may not give is refused here, by every copy of the world alike, so nobody can cheat.
+ * An order that its author may not give is refused here, by every copy of the world alike, so a changed page cannot do what the rules forbid. When an order was given is still the word of whoever gave it.
  * Present only in worlds made for play; other worlds never gain `state.game` and replay as before.
  */
 import { DOWRY, FIRST, TRUCE, advance, sheltered } from './ages.ts';
@@ -154,6 +154,16 @@ export function march(S: Sim, f: Force, to: number): string | null {
 export function goHome(S: Sim, f: Force) { const t = near(S, f.cell, q => q.civ === f.civ && (f.men > 0 || q.coastal)); if (t) march(S, f, t.cell); }
 const speed = (S: Sim, c: Civ, sea: boolean) => (sea ? 15 + 5 * c.mul.sail : 9 * (c.tech[TX.engineering] ? 1.25 : 1) * (c.tech[TX.railway] ? 1.9 : 1) * (c.tech[TX.engine] ? 1.4 : 1)) / TICKS;
 
+/** Ticks until a marching force arrives. */
+export function eta(S: Sim, f: Force): number { const c = S.st.civs[f.civ]; let n = f.ready, p = f.prog; for (const i of f.path) { const sea = !S.planet.land[i], v = speed(S, c, sea) / Math.max(0.3, S.toll(i, sea ? Math.max(1, c.mul.sail) : 0)); n += Math.max(1, Math.ceil((1 - p) / v)); p = 0; } return n; }
+export interface Threat { civ: number; force: number; town: number; cell: number; at: number; men: number; /** soldiers inside: the town's guards and any friendly army */ guards: number; /** how many times stronger they are than the guards */ odds: number; ticks: number }
+/** Enemy armies on their way to this realm's towns. */
+export function threats(S: Sim, civ: number): Threat[] {
+  const out: Threat[] = [], g = game(S); for (const f of g.forces) { if (f.goal < 0 || !f.path.length || f.men < 40 || !foes(S, f.civ, civ)) continue; const t = S.st.towns[f.goal]; if (!t.alive || t.civ !== civ) continue; const c = S.st.civs[f.civ], d = S.st.civs[civ], A = (f.men * edge(f) + (f.u ? siegeWorth(f.u, S.cfg.supply ? run(S, f.civ) : 1) : 0)) * quality(S, c), D = (garrison(t) + 30) * quality(S, d) * wall(S, t), help = g.forces.filter(q => q.cell === t.cell && friendly(S, q.civ, civ)).reduce((a, q) => a + q.men, 0); out.push({ civ: f.civ, force: f.id, town: t.id, cell: t.cell, at: f.cell, men: Math.round(f.men), guards: Math.round(garrison(t) + 30 + help), odds: A / Math.max(1, D + help * quality(S, d)), ticks: eta(S, f) }); } return out;
+}
+/** What the war chest gains or loses in a year as things stand. Everything the budget leaves over goes into it, and overspending comes out of it. */
+export function balance(S: Sim, c: Civ): number { let share = 0; for (const b of c.budget) share += b; let bill = 0; for (const f of forcesOf(S, c.id)) bill += keep(c, f); return c.revenue * (1 - share + 0.6 * c.budget[0]) - c.debt * 0.035 - bill; }
+
 /** One tick: answer letters, move, meet, besiege. */
 export function tick(S: Sim) {
   const g = game(S), st = S.st, k = st.gov!.sub, key = 64 * k; if (g.offers.length) answers(S);
@@ -170,12 +180,14 @@ export function tick(S: Sim) {
 /** Machines without fuel fight from where they stand. */
 const run = (S: Sim, civ: number) => 0.3 + 0.7 * (game(S).seats[civ]?.fuel ?? 1);
 const strength = (S: Sim, f: Force, sea: boolean, e: Force) => (sea ? f.ships * 700 * convoy(S.st.civs[f.civ]) + f.men * 0.15 + (f.u ? seaWorth(f.u) * run(S, f.civ) : 0) : against(f, f.men * edge(f), e, S.cfg.supply ? run(S, f.civ) : 1)) * quality(S, S.st.civs[f.civ]) * (0.6 + 0.4 * f.grit);
+/** One round of a battle: who fought whom, how many stood before and after, and which force broke, if one did. */
+export interface Tale { t: number; a: number; b: number; fa: number; fb: number; na: string; nb: string; a0: number; a1: number; b0: number; b1: number; broke: number; cell: number }
 function meet(S: Sim, key: number) {
   const g = game(S), st = S.st, ring = S.cell * 1.25;
   for (let i = 0; i < g.forces.length; i++) for (let j = i + 1; j < g.forces.length; j++) {
     const a = g.forces[i], b = g.forces[j]; if (a.men + a.ships < 1 || b.men + b.ships < 1 || !foes(S, a.civ, b.civ) || S.dist(a.cell, b.cell) > ring) continue; const wa = !S.planet.land[a.cell], wb = !S.planet.land[b.cell], sea = wa || wb; if (sea ? !(a.ships > 0) || !(b.ships > 0) : a.men < 40 || b.men < 40) continue; // fleets fight fleets, armies fight armies
     const pa = strength(S, a, sea, b), pb = strength(S, b, sea, a), luck = 0.8 + 0.4 * S.u(300, key + i, j), ra = pa / (pa + pb), hurt = (f: Force, x: number) => { const l = clamp(x, 0, 0.5); f.men *= 1 - (sea ? l * 0.8 : l); thin(f.u, l * 0.8); if (sea) f.ships = Math.max(0, f.ships - f.ships * l - (S.u(301, key, f.id) < l ? 0.5 : 0)); f.grit = clamp(f.grit - l * 1.4); if (f.ships < 0.5) { if (sea) f.men = 0; f.ships = 0; } f.ships = Math.round(f.ships * 10) / 10; };
-    const start = Math.round(a.men + b.men); hurt(a, 0.17 * (1 - ra) * 2 * luck * (1 - ra)); hurt(b, 0.17 * ra * 2 * ((S.cfg.units ? 2 : 1.6) - luck) * ra); /* older worlds favoured the younger of two armies; they keep it so that they replay */ const lose = a.grit < 0.42 || a.men + a.ships * 300 < 60 ? a : b.grit < 0.42 || b.men + b.ships * 300 < 60 ? b : null; if (!lose) continue;
+    const start = Math.round(a.men + b.men), told = personOf(S, a.civ) || personOf(S, b.civ) ? { t: st.year * TICKS + key / 64, a: a.civ, b: b.civ, fa: a.id, fb: b.id, na: a.name, nb: b.name, a0: Math.round(a.men), a1: 0, b0: Math.round(b.men), b1: 0, broke: -1, cell: a.cell } : null; hurt(a, 0.17 * (1 - ra) * 2 * luck * (1 - ra)); hurt(b, 0.17 * ra * 2 * ((S.cfg.units ? 2 : 1.6) - luck) * ra); /* older worlds favoured the younger of two armies; they keep it so that they replay */ const lose = a.grit < 0.42 || a.men + a.ships * 300 < 60 ? a : b.grit < 0.42 || b.men + b.ships * 300 < 60 ? b : null; if (told) { told.a1 = Math.round(a.men * (lose === a ? 0.75 : 1)); told.b1 = Math.round(b.men * (lose === b ? 0.75 : 1)); told.broke = lose ? lose.id : -1; S.tales.push(told); if (S.tales.length > 400) S.tales.shift(); } if (!lose) continue;
     const win = lose === a ? b : a, W = st.civs[win.civ], X = st.civs[lose.civ], t = near(S, lose.cell, () => true); W.legit = clamp(W.legit + 0.02); X.legit = clamp(X.legit - 0.03); X.weary = clamp(X.weary + 0.05); if (lose.kit) { const left = lose.kit * 0.3, w = g.seats[win.civ]; lose.kit -= left; if (w) w.arms = (w.arms ?? 0) + left * 0.7; } /* the beaten drop their weapons */ lose.men *= 0.75; thin(lose.u, 0.25); lose.grit = 0.5; win.grit = Math.max(win.grit, 0.6); lose.path = []; lose.goal = -1; if (lose.men + lose.ships > 0) goHome(S, lose);
     const r = S.rel(W.id, X.id); r.quiet = 0; if (start > 1500 || sea) S.log('war', start > 20000 ? 3 : 2, [W.id, X.id], t?.id ?? -1, sea ? `The ${win.name} of ${W.name} drives ${X.name} from the sea${t ? ` off ${t.name}` : ''}.` : `${W.name} defeats ${X.name} in the field${t ? ` near ${t.name}` : ''}.`, [['On the field', S.num(start)], ['Balance of force', `${pct(lose === a ? 1 - ra : ra)} to ${pct(lose === a ? ra : 1 - ra)}`]]);
   }
