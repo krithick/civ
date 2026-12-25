@@ -3,7 +3,8 @@
  *
  * Fast path: each player's latest orders ride in their presence, which is resent to newcomers and survives lost messages.
  * Lasting path: each player appends to a log only they can write, so an order's author is vouched for by the platform.
- * Clock: of the players who can store the record, whoever has been here longest keeps time. With none of them here, the world sleeps.
+ * Clock: whoever made the world keeps its time while they are here. Without them it is the player who has been here longest, of those who
+ * can store the record. With none of them here, the world sleeps. A timekeeper whose clock suddenly leaps is set aside.
  *
  * Who may speak for whom: the platform vouches for the owner of a log and for the sender of a presence, so an order is
  * taken only under that name. Guests cannot store a log. They play as "~name", and only such names may be relayed in
@@ -29,6 +30,8 @@ export interface WorldDoc { name: string; code: string; by: string; made: number
 export interface Clock { tick: number; at: number; run: boolean; /** seconds in a world year */ tempo: number }
 export interface Person { id: string; peer: string; me: boolean; civ: number; say: string; sayAt: number; keeper: boolean; ok: boolean }
 export const YEAR = 36, CHUNK = 150, CHECK = 25, LAST = 20000 * YEAR;
+/** Clocks of honest players drift by moments. No honest timekeeper leaps this many ticks between two heartbeats. */
+export const LEAP = 4 * YEAR;
 export const guest = (id: string) => `~${id}`;
 
 const int = (x: unknown, lo: number, hi: number): x is number => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
@@ -78,10 +81,12 @@ export class Shared {
     }
     this.take(got); if (this.keeper) for (const p of peers) if (p.presence.ro === true && !p.sameTab) this.relay(got.filter(o => p.by && o.p === guest(p.by))); this.elect(); this.follow(peers); this.onChange();
   }
-  /** Of those who can store the record, whoever has been here longest keeps the time. */
-  private elect() { const me = (this.room?.peers() ?? []).find(p => p.sameTab)?.peer ?? '~'; let best = this.canWrite ? me : '', bt = this.canWrite ? this.t0 : Infinity, mine = this.canWrite; for (const p of this.others()) { if (p.presence.ro === true) continue; const t = p.presence.t0 as number; if (t < bt || (t === bt && p.peer < best)) { bt = t; best = p.peer; mine = false; } } const was = this.keeper; this.keeper = mine; for (const p of this.people) p.keeper = p.peer === best || (mine && p.me); if (!best && this.clock.run) this.setClock(this.tick(), false); if (mine && !was) this.beat(); }
-  private follow(peers: readonly Peer[]) { if (this.keeper) return; const k = this.people.find(p => p.keeper), c = peers.find(p => p.peer === k?.peer)?.presence.c; if (!Array.isArray(c) || typeof c[0] !== 'number' || !(c[0] >= 0 && c[0] <= LAST) || typeof c[2] !== 'number' || !(c[2] >= 1 && c[2] <= 600)) return; if (c[3] === this.heard) return; this.heard = c[3]; const off = c[0] - this.tick(); this.setClock(Math.abs(off) > 24 || !this.clock.run ? c[0] : this.tick() + off * 0.35, c[1] === 1, c[2]); }
-  private heard: unknown = null;
+  /** Players whose clock leapt. They no longer keep time for me. */
+  private aside = new Set<string>();
+  /** The founder keeps the time, else whoever has been here longest of those who can store the record. The platform vouches for who is who, but how long someone has been here is only their own word. */
+  private elect() { const me = (this.room?.peers() ?? []).find(p => p.sameTab)?.peer ?? '~'; const rank = (by: string | null, t0: number) => (by !== null && by === this.doc.by ? -1 : Math.max(this.doc.made || 0, t0)); let best = this.canWrite ? me : '', bt = this.canWrite ? rank(this.who, this.t0) : Infinity, mine = this.canWrite; for (const p of this.others()) { if (p.presence.ro === true || this.aside.has(p.peer)) continue; const t = rank(p.by, p.presence.t0 as number); if (t < bt || (t === bt && p.peer < best)) { bt = t; best = p.peer; mine = false; } } const was = this.keeper; this.keeper = mine; for (const p of this.people) p.keeper = p.peer === best || (mine && p.me); if (!best && this.clock.run) this.setClock(this.tick(), false); if (mine && !was) this.beat(); }
+  private follow(peers: readonly Peer[]) { if (this.keeper) return; const k = this.people.find(p => p.keeper), c = peers.find(p => p.peer === k?.peer)?.presence.c; if (!Array.isArray(c) || typeof c[0] !== 'number' || !(c[0] >= 0 && c[0] <= LAST) || typeof c[2] !== 'number' || !(c[2] >= 1 && c[2] <= 600)) return; if (c[3] === this.heard) return; const met = this.kept === k!.peer; this.kept = k!.peer; this.heard = c[3]; const off = c[0] - this.tick(); if (met && Math.abs(off) > LEAP) { this.aside.add(k!.peer); this.elect(); return; } this.setClock(Math.abs(off) > 24 || !this.clock.run ? c[0] : this.tick() + off * 0.35, c[1] === 1, c[2]); }
+  private heard: unknown = null; private kept = '';
   /** The keeper's heartbeat. Call about once a second. */
   beat() {
     if (this.ended) return; this.pulse++; const fresh = this.mine[this.mine.length - 1]; if (fresh && this.pulse % 3 === 0 && (this.now() - this.sent < 20000 || (!this.canWrite && this.mine.slice(-40).some(o => !this.saved.has(key(o)))))) this.tell(); // say it again until it has surely been heard

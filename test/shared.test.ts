@@ -89,3 +89,10 @@ test('a hostile record cannot forge orders, steal names or drag the clock away',
   // someone who can keep the record arrives, and time moves for both
   const bob = new Player(M, 'bob', doc, 3); await bob.join(); for (let k = 0; k < 30; k++) { await M.run(200); bob.net.beat(); gus.net.beat(); } assert.ok(bob.net.keeper); assert.ok(gus.net.tick() > t + 20, 'time runs again'); assert.ok(Math.abs(gus.net.tick() - bob.net.tick()) < 6);
 });
+
+test('the founder keeps the clock, a claim to have been here longest does not take it, and a clock that leaps is set aside', async () => {
+  const N = new Net(), doc: WorldDoc = { name: 'Test', code: '', by: 'ann', made: 1000, tempo: 6, tick: 360, run: true }; N.lag = 40; N.loss = 0; N.store.set('worlds/w1', { ...doc }); const run = async (ps: Player[], n: number) => { for (let k = 0; k < n; k++) { await N.run(200); for (const p of ps) p.net.beat(); } };
+  const mal = new Player(N, 'mal', doc, 1); await mal.join(); await run([mal], 5); assert.ok(mal.net.keeper, 'alone, anyone who can write keeps time'); const cat = new Player(N, 'cat', doc, 2); await cat.join(); await run([mal, cat], 8); assert.equal(cat.net.keeper, false);
+  const was = cat.net.tick(); (mal.net as unknown as { clock: { tick: number } }).clock.tick += 9000; await run([mal, cat], 8); assert.ok(cat.net.tick() - was < 200, `the leap is not followed: ${cat.net.tick() - was}`); assert.ok(cat.net.keeper, 'and the next one takes over');
+  const ann = new Player(N, 'ann', doc, 3); await ann.join(); (mal.net as unknown as { t0: number }).t0 = 1; mal.net.setCiv(5); await run([mal, cat, ann], 10); assert.ok(ann.net.keeper, 'the founder keeps time as soon as they are here'); assert.equal(cat.net.keeper, false); assert.equal(cat.net.people.find(p => p.keeper)?.id, 'ann');
+});

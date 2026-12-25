@@ -134,7 +134,7 @@ const unb64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s.rep
 export const encode = (s: Omit<Save, 'v'>): string => 'CA' + ENGINE_VERSION + '.' + b64(JSON.stringify([s.cfg, s.cmds, s.year, s.mark ?? '', ...(s.sub ? [s.sub] : [])]));
 /** Parse and validate a save code. Codes are pasted by people, so nothing in them is trusted. */
 export function decode(code: string): Save {
-  const m = /^CA(\d+)\.([\w-]+)$/.exec(code.trim()); if (!m) throw new Error('That is not a world code. Codes start with CA1.');
+  const m = /^CA(\d+)\.([\w-]+)$/.exec(code.replace(/\s+/g, '')); if (!m) throw new Error('That is not a world code. Codes start with CA1.');
   if (Number(m[1]) !== ENGINE_VERSION) throw new Error(`This code was made by engine version ${m[1]}. This page runs version ${ENGINE_VERSION}, which would tell a different history.`);
   let raw: unknown; try { raw = JSON.parse(unb64(m[2])); } catch { throw new Error('The code is damaged or incomplete. Copy it again in full.'); }
   if (!Array.isArray(raw) || typeof raw[0] !== 'object' || !raw[0] || !Array.isArray(raw[1])) throw new Error('The code is damaged or incomplete. Copy it again in full.');

@@ -45,12 +45,13 @@ export function quest(a: App, v: View): { html: string; go: boolean } | null {
   const say = !g ? `Enter the ${next} age` : { learn: `Make ${plural(g.want - g.have, 'more discovery', 'more discoveries')}`, people: `Grow to ${num(g.want)} people, now ${num(g.have)}`, towns: `Found ${plural(g.want - g.have, 'more town')}`, treaty: `Sign ${plural(g.want - g.have, 'more treaty', 'more treaties')}`, school: { law: 'Open schools for your people', public: 'Open schools for everyone', money: `Teach ${pct(g.want)} to read, now ${pct(g.have)}` }[lesson(c, g.want)], coal: 'Find a supply of coal', oil: 'Find a supply of oil', coin: `Save ${num(g.want)}, now ${num(g.have)}` }[g.key];
   return { go: !g, html: `<small>${g ? `Next: the ${next} age` : 'Your people are ready'}</small><b>${say}</b><span class="pips">${G.map(q => `<i class="${met(q, c.pop) ? 'yes' : ''}"></i>`).join('')}</span>` };
 }
+export interface Alarm { say: string; /** a button: its word and what it does */ go?: [string, string] }
 /** Things a ruler would want to be woken for, each with a name that lasts as long as it does. */
-export function alarms(v: View, me: number, start = Infinity): Map<string, string> {
-  const o = new Map<string, string>(), c = v.civs[me], g = v.game; if (!c?.alive || !g) return o; const foes = new Set<number>(), town = new Map(v.towns.map(t => [t.id, t]));
-  for (const r of v.rels) if (r.war && (r.a === me || r.b === me)) { const f = r.a === me ? r.b : r.a; foes.add(f); o.set(`war:${f}:${r.war}`, `You are at war with ${v.civs[f].name}.`); }
-  for (const f of g.forces) { const t = town.get(f.goal); if (t && t.civ === me && foes.has(f.civ) && f.cell === t.cell && !f.path.length) o.set(`siege:${t.id}:${f.civ}`, `${v.civs[f.civ].name} lays siege to ${t.name}.`); }
-  if (v.year >= start + TRUCE - 25 && v.year < start + TRUCE) o.set('truce', `The early peace ends in the year ${start + TRUCE}. Have soldiers ready by then.`);
-  for (const q of g.offers) if (q.to === me && q.kind !== 'trade') o.set(`letter:${q.id}`, `A letter from ${v.civs[q.from].name} needs your answer.`);
-  if (g.me?.goals?.length && g.me.goals.every(q => met(q, c.pop))) o.set(`age:${c.era}`, `Your people are ready for the ${low(c.era + 1)} age.`); return o;
+export function alarms(v: View, me: number, start = Infinity): Map<string, Alarm> {
+  const o = new Map<string, Alarm>(), c = v.civs[me], g = v.game; if (!c?.alive || !g) return o; const foes = new Set<number>(), town = new Map(v.towns.map(t => [t.id, t]));
+  for (const r of v.rels) if (r.war && (r.a === me || r.b === me)) { const f = r.a === me ? r.b : r.a; foes.add(f); o.set(`war:${f}:${r.war}`, { say: `You are at war with ${v.civs[f].name}.`, go: ['War room', 'screen:war'] }); }
+  for (const f of g.forces) { const t = town.get(f.goal); if (t && t.civ === me && foes.has(f.civ) && f.cell === t.cell && !f.path.length) o.set(`siege:${t.id}:${f.civ}`, { say: `${v.civs[f.civ].name} lays siege to ${t.name}.`, go: ['Show me', `look:${t.cell}`] }); }
+  if (c.era < 2 && v.year >= start + TRUCE - 25 && v.year < start + TRUCE) o.set('truce', { say: `The early peace ends in the year ${start + TRUCE}. Have soldiers ready by then.`, go: ['War room', 'screen:war'] });
+  for (const q of g.offers) if (q.to === me && q.kind !== 'trade') o.set(`letter:${q.id}`, { say: `A letter from ${v.civs[q.from].name} needs your answer.`, go: ['Read it', 'screen:realm'] });
+  if (g.me?.goals?.length && g.me.goals.every(q => met(q, c.pop))) o.set(`age:${c.era}`, { say: `Your people are ready for the ${low(c.era + 1)} age.`, go: ['See it', 'screen:ages'] }); return o;
 }
