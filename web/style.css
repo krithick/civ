@@ -208,3 +208,5 @@ dialog fieldset{margin-top:16px}dialog fieldset .mini{margin-top:6px}form .main{
 @media (min-width:640px) and (min-height:501px){.calling #toast,.calling.city #toast{top:auto;bottom:172px}}
 @media (max-width:899px) and (min-height:501px),(max-width:639px){.calling #toast,.calling.aging #toast{top:auto;bottom:calc(max(230px,38dvh) + 196px)}}
 dialog a{color:var(--gold)}
+.city.guided[data-step="homes"] #goal{display:none}
+@media (max-width:899px) and (min-height:501px),(max-width:639px){.guided:not([data-step="age"]) #quest{display:none}}
